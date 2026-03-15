@@ -1,0 +1,2454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>It's Time For A Change</title>
+  <style>
+    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+    html { width:100%; min-height:100%; background:#0a0a0c; overflow-x:hidden; }
+    body { width:100%; background:#0a0a0c; overflow:hidden; overscroll-behavior:none; }
+    body.scrollable { overflow-y:scroll; }
+    body.scrollable::-webkit-scrollbar { display:none; }
+    body.scrollable { -ms-overflow-style:none; scrollbar-width:none; }
+    #renderCanvas { position:fixed; top:0; left:0; width:100%; height:100%; display:block; touch-action:none; }
+    #loader {
+      position:fixed; inset:0; background:#0a0a0c;
+      display:flex; flex-direction:column;
+      align-items:center; justify-content:center; gap:1.2rem; z-index:100;
+      transition:opacity 0.8s ease;
+    }
+    #loader-bar-wrap { width:200px; height:2px; background:rgba(255,255,255,0.12); border-radius:2px; overflow:hidden; }
+    #loader-bar { height:100%; width:0%; background:rgba(255,255,255,0.55); border-radius:2px; transition:width 0.3s ease; }
+    #loader p { font-family:'Courier New',monospace; font-size:0.70rem; letter-spacing:0.18em; color:rgba(255,255,255,0.32); text-transform:uppercase; }
+    #scroll-sentinel {
+      position:absolute; top:0; left:0; width:1px;
+      height:0; pointer-events:none; z-index:-1;
+    }
+    /* Scroll overlay: fades in during zone2 to tint background white */
+    #scroll-overlay {
+      position:fixed; inset:0; background:white;
+      opacity:0; pointer-events:none; z-index:5;
+      transition:none;
+    }
+    #tagline {
+      position:fixed; bottom:9%; left:50%; transform:translateX(-50%);
+      font-family:'Cormorant Garamond','Palatino Linotype','Book Antiqua',Georgia,serif;
+      font-size:clamp(0.9rem,2.8vw,2.2rem);
+      font-variant:small-caps; font-weight:600; letter-spacing:0.48em;
+      color:#2979ff;
+      text-shadow:0 0 20px rgba(41,121,255,0.85),0 0 55px rgba(41,121,255,0.38);
+      opacity:0; pointer-events:none; white-space:nowrap; z-index:20;
+      user-select:none; transition:opacity 2.8s ease-in;
+    }
+    #hyperspace {
+      position:fixed; inset:0; z-index:30;
+      display:none; background:#000;
+    }
+    #hyperspace canvas { width:100%; height:100%; display:block; }
+    #about-overlay {
+      display:none; opacity:0;
+      position:fixed; inset:0; z-index:65;
+      background:rgba(0,0,0,0.92);
+      flex-direction:column; align-items:center;
+      overflow-y:auto; padding:4rem 2rem 6rem;
+      transition:opacity 0.6s ease;
+      font-family:'Cormorant Garamond','Palatino Linotype',Georgia,serif;
+    }
+    #about-overlay::-webkit-scrollbar { width:4px; }
+    #about-overlay::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.15); border-radius:2px; }
+    .about-inner { max-width:720px; width:100%; color:rgba(255,255,255,0.88); }
+    .about-inner h1 { font-size:clamp(2rem,5vw,3.5rem); font-weight:600; letter-spacing:0.06em; margin:0 0 0.25rem; color:#fff; }
+    .about-inner .subtitle { font-size:clamp(0.85rem,2vw,1.1rem); letter-spacing:0.22em; color:rgba(255,255,255,0.35); font-variant:small-caps; margin-bottom:3rem; }
+    .about-inner h2 { font-size:clamp(1rem,2.5vw,1.5rem); letter-spacing:0.12em; font-variant:small-caps; color:rgba(255,255,255,0.5); margin:2.5rem 0 1rem; font-weight:400; border-bottom:0.5px solid rgba(255,255,255,0.1); padding-bottom:0.5rem; }
+    .about-inner p { font-size:clamp(0.9rem,1.8vw,1.05rem); line-height:1.85; color:rgba(255,255,255,0.7); margin:0 0 1.2rem; font-family:'Georgia',serif; }
+    .about-inner ul { list-style:none; padding:0; margin:0 0 1.2rem; }
+    .about-inner ul li { font-size:clamp(0.85rem,1.7vw,1rem); line-height:1.7; color:rgba(255,255,255,0.6); padding:0.2rem 0 0.2rem 1.2rem; position:relative; font-family:'Georgia',serif; }
+    .about-inner ul li::before { content:'—'; position:absolute; left:0; color:rgba(255,255,255,0.25); }
+    .about-skills { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:1.5rem; margin:1rem 0 2rem; }
+    .skill-group { border:0.5px solid rgba(255,255,255,0.1); border-radius:8px; padding:1.2rem; }
+    .skill-group h3 { font-size:0.85rem; letter-spacing:0.2em; font-variant:small-caps; color:rgba(255,255,255,0.45); margin:0 0 0.8rem; font-weight:400; }
+    .skill-group ul { margin:0; }
+    #about-back {
+      position:fixed; top:2rem; left:2rem; z-index:70;
+      background:transparent; border:0.5px solid rgba(255,255,255,0.2);
+      color:rgba(255,255,255,0.5); padding:8px 20px;
+      font-family:'Cormorant Garamond',Georgia,serif;
+      font-variant:small-caps; letter-spacing:0.2em; font-size:0.85rem;
+      cursor:pointer; border-radius:4px; transition:all 0.2s;
+    }
+    #about-back:hover { color:rgba(255,255,255,0.9); border-color:rgba(255,255,255,0.5); }
+    /* ── NAV ARROWS ── */
+    .scene-arrow {
+      position:fixed; top:50%; transform:translateY(-50%);
+      z-index:60; background:transparent;
+      border:0.5px solid rgba(255,255,255,0.25);
+      color:rgba(255,255,255,0.55); width:44px; height:44px;
+      border-radius:50%; font-size:18px; cursor:pointer;
+      display:none; align-items:center; justify-content:center;
+      transition:all 0.2s; font-family:sans-serif;
+    }
+    .scene-arrow:hover { color:#fff; border-color:rgba(255,255,255,0.7); }
+    #arrow-left  { left:1.5rem; }
+    #arrow-right { right:1.5rem; }
+    /* ── SECTION DOTS ── */
+    #section-dots {
+      position:fixed; bottom:2rem; left:50%; transform:translateX(-50%);
+      z-index:60; display:none; gap:10px; align-items:center;
+    }
+    .sdot {
+      width:7px; height:7px; border-radius:50%;
+      background:rgba(255,255,255,0.2); cursor:pointer;
+      transition:background 0.3s, transform 0.3s;
+    }
+    .sdot.active { background:rgba(255,255,255,0.8); transform:scale(1.3); }
+    /* ── BRAIN SCENE ── */
+    #brain-scene {
+      position:fixed; inset:0; z-index:55; display:none; will-change:transform;
+    }
+    #bottle-scene {
+      position:fixed; inset:0; z-index:55; display:none; will-change:transform;
+    }
+    #bottle-scene canvas { width:100%; height:100%; display:block; }
+    #inquiry-form-overlay {
+      position:fixed; inset:0; z-index:62; pointer-events:none;
+      display:none; align-items:center; justify-content:center;
+      opacity:0; transition:opacity 0.6s ease;
+    }
+    #inquiry-form-overlay[style*="flex"] { pointer-events:all; }
+    #scroll-paper {
+      width:min(440px,86vw);
+      font-family:'Cormorant Garamond','Palatino Linotype',Georgia,serif;
+      filter:drop-shadow(0 12px 40px rgba(0,0,0,0.8));
+    }
+    .scroll-roll {
+      width:100%; height:44px;
+      background:linear-gradient(180deg,#d4a96a 0%,#b8893a 40%,#c9a055 60%,#d4a96a 100%);
+      border-radius:50%;
+      box-shadow:0 4px 12px rgba(0,0,0,0.5), inset 0 2px 4px rgba(255,220,150,0.3);
+      position:relative; z-index:2;
+    }
+    .scroll-roll-top  { margin-bottom:-8px; }
+    .scroll-roll-bottom { margin-top:-8px; }
+    .scroll-body {
+      background:#f2e0b0;
+      background-image:
+        repeating-linear-gradient(0deg,transparent,transparent 31px,rgba(180,140,70,0.10) 31px,rgba(180,140,70,0.10) 32px),
+        linear-gradient(180deg,#eedfa8 0%,#f2e0b0 20%,#f2e0b0 80%,#eedfa8 100%);
+      padding:2rem 2.2rem 1.8rem;
+      position:relative;
+      border-left:3px solid rgba(180,130,50,0.25);
+      border-right:3px solid rgba(180,130,50,0.25);
+    }
+    .scroll-x {
+      position:absolute; top:14px; right:16px;
+      background:none; border:1px solid rgba(120,80,30,0.3); border-radius:50%;
+      color:#7a5a2a; font-size:1rem; cursor:pointer; line-height:1;
+      width:26px; height:26px; display:flex; align-items:center; justify-content:center;
+      opacity:0.8; transition:all 0.2s;
+    }
+    .scroll-x:hover { opacity:1; background:rgba(120,80,30,0.1); }
+    .scroll-title {
+      font-size:clamp(1.5rem,3.5vw,2.2rem); letter-spacing:0.12em;
+      font-variant:small-caps; margin:0 0 0.2rem; color:#2d1a02;
+      font-weight:600;
+    }
+    .scroll-sub {
+      font-size:0.75rem; letter-spacing:0.22em; color:#9a6a2a;
+      font-variant:small-caps; margin:0 0 1.4rem;
+      border-bottom:0.5px solid rgba(160,110,50,0.3); padding-bottom:0.8rem;
+    }
+    .iq-field { margin:0 0 1rem; }
+    .iq-field label {
+      display:block; font-size:0.70rem; letter-spacing:0.22em;
+      font-variant:small-caps; color:#8a6030; margin-bottom:0.35rem; font-weight:500;
+    }
+    .iq-field input, .iq-field textarea {
+      width:100%; background:rgba(255,248,228,0.85);
+      border:none; border-bottom:1px solid rgba(160,110,50,0.5);
+      color:#2d1a02; padding:7px 4px;
+      font-family:'Cormorant Garamond',Georgia,serif; font-size:1rem;
+      outline:none; resize:none; box-sizing:border-box;
+      transition:border-color 0.2s; background:transparent;
+    }
+    .iq-field input::placeholder, .iq-field textarea::placeholder { color:rgba(130,90,30,0.4); }
+    .iq-field input:focus, .iq-field textarea:focus { border-bottom-color:rgba(160,110,50,1); }
+    #iq-send {
+      width:100%; padding:11px; margin-top:0.8rem;
+      background:rgba(120,80,30,0.12); border:1px solid rgba(120,80,30,0.5);
+      color:#4a2e08; font-family:'Cormorant Garamond',Georgia,serif;
+      font-variant:small-caps; letter-spacing:0.35em; font-size:1rem;
+      cursor:pointer; border-radius:2px; transition:all 0.2s;
+    }
+    #iq-send:hover { background:rgba(120,80,30,0.22); color:#2d1a02; border-color:rgba(120,80,30,0.8); }
+    #iq-send:disabled { opacity:0.4; cursor:default; }
+    #send-away-btn {
+      position:fixed; bottom:12%; left:50%; transform:translateX(-50%);
+      background:transparent; border:0.5px solid rgba(255,255,255,0.3);
+      color:rgba(255,255,255,0.6); padding:10px 32px;
+      font-family:'Cormorant Garamond',Georgia,serif;
+      font-variant:small-caps; letter-spacing:0.3em; font-size:1rem;
+      cursor:pointer; border-radius:4px; z-index:63;
+      display:none; transition:all 0.2s;
+    }
+    #send-away-btn:hover { color:#fff; border-color:rgba(255,255,255,0.8); }
+    #af-scene {
+      position:fixed; inset:0; z-index:55; display:none; will-change:transform;
+    }
+    #chess-scene {
+      position:fixed; inset:0; z-index:55; display:none; will-change:transform;
+    }
+    #chess-scene canvas { width:100%; height:100%; display:block; }
+    #chess-game-overlay {
+      position:fixed; inset:0; z-index:62; display:none;
+      pointer-events:none;
+    }
+    #chess-game-overlay.active { pointer-events:all; }
+    #chess-ui {
+      position:fixed; top:1.5rem; left:50%; transform:translateX(-50%);
+      z-index:63; display:none; align-items:center; gap:1.5rem;
+      font-family:'Cormorant Garamond',Georgia,serif;
+    }
+    #chess-status {
+      color:rgba(255,255,255,0.85); font-size:1.1rem;
+      letter-spacing:0.15em; font-variant:small-caps;
+    }
+    #chess-close {
+      background:none; border:0.5px solid rgba(255,255,255,0.3);
+      color:rgba(255,255,255,0.6); padding:6px 18px; border-radius:4px;
+      font-family:'Cormorant Garamond',Georgia,serif;
+      font-variant:small-caps; letter-spacing:0.2em; font-size:0.85rem;
+      cursor:pointer; transition:all 0.2s;
+    }
+    #chess-close:hover { color:#fff; border-color:rgba(255,255,255,0.8); }
+    #chess-new-game {
+      background:none; border:0.5px solid rgba(255,255,255,0.3);
+      color:rgba(255,255,255,0.6); padding:6px 18px; border-radius:4px;
+      font-family:'Cormorant Garamond',Georgia,serif;
+      font-variant:small-caps; letter-spacing:0.2em; font-size:0.85rem;
+      cursor:pointer; transition:all 0.2s;
+    }
+    #chess-new-game:hover { color:#fff; border-color:rgba(255,255,255,0.8); }
+    #af-scene canvas { width:100%; height:100%; display:block; }
+    #portfolio-overlay {
+      display:none; opacity:0; position:fixed; inset:0; z-index:65;
+      background:rgba(0,0,0,0.92); flex-direction:column; align-items:center;
+      overflow-y:auto; padding:4rem 2rem 6rem; transition:opacity 0.6s ease;
+      font-family:'Cormorant Garamond','Palatino Linotype',Georgia,serif;
+    }
+    #portfolio-overlay::-webkit-scrollbar { width:4px; }
+    #portfolio-overlay::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.15); border-radius:2px; }
+    #brain-scene canvas { width:100%; height:100%; display:block; }
+    /* ── SKILLS OVERLAY ── */
+    #skills-overlay {
+      display:none; opacity:0;
+      position:fixed; inset:0; z-index:65;
+      background:rgba(0,0,0,0.92);
+      flex-direction:column; align-items:center;
+      overflow-y:auto; padding:4rem 2rem 6rem;
+      transition:opacity 0.6s ease;
+      font-family:'Cormorant Garamond','Palatino Linotype',Georgia,serif;
+    }
+    #skills-overlay::-webkit-scrollbar { width:4px; }
+    #skills-overlay::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.15); border-radius:2px; }
+    #speed-text {
+      position:fixed; bottom:12%; left:50%; transform:translateX(-50%);
+      font-family:'Cormorant Garamond','Palatino Linotype',Georgia,serif;
+      font-variant:small-caps; letter-spacing:0.38em;
+      font-size:clamp(1rem,2.5vw,1.8rem); font-weight:600;
+      color:rgba(200,230,255,0.90);
+      text-shadow:0 0 18px rgba(100,180,255,0.7);
+      opacity:0; pointer-events:none; z-index:35;
+      transition:opacity 0.8s ease;
+      white-space:nowrap;
+    }
+    #pawn-scene {
+      position:fixed; inset:0; z-index:55;
+      display:none; will-change:transform;
+    }
+    #pawn-scene canvas { width:100%; height:100%; display:block; }
+    #err {
+      display:none; position:fixed; inset:0; background:#0a0a0c; color:#ff6060;
+      font-family:'Courier New',monospace; font-size:0.9rem;
+      align-items:center; justify-content:center;
+      text-align:center; padding:2rem; z-index:200; line-height:1.8;
+    }
+    #click-prompt {
+      position:fixed; bottom:50%; left:50%; transform:translate(-50%,50%);
+      font-family:'Cormorant Garamond','Palatino Linotype',Georgia,serif;
+      font-size:clamp(0.8rem,2vw,1.1rem);
+      font-variant:small-caps; letter-spacing:0.35em;
+      color:rgba(255,255,255,0.45);
+      pointer-events:none; z-index:15;
+      animation: pulse 2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%,100% { opacity:0.35; } 50% { opacity:0.75; }
+    }
+  </style>
+  <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&display=swap"
+        rel="stylesheet" media="print" onload="this.media='all'"/>
+</head>
+<body>
+<canvas id="renderCanvas"></canvas>
+<div id="hyperspace"><canvas id="hsCanvas"></canvas></div>
+<div id="speed-text">HOLD DOWN TO SPEED UP</div>
+<button class="scene-arrow" id="arrow-left">&#8592;</button>
+<button class="scene-arrow" id="arrow-right">&#8594;</button>
+<div id="section-dots"></div>
+<div id="brain-scene"><canvas id="brainCanvas"></canvas></div>
+<div id="af-scene"><canvas id="afCanvas"></canvas></div>
+<div id="bottle-scene"><canvas id="bottleCanvas"></canvas></div>
+<div id="chess-scene"><canvas id="chessCanvas"></canvas></div>
+<div id="chess-game-overlay"></div>
+<div id="chess-ui"><span id="chess-status">Your turn</span><button id="chess-new-game" onclick="chessNewGame()">New Game</button><button id="chess-close" onclick="chessClose()">✕ Exit</button></div>
+<div id="inquiry-form-overlay"><div id="scroll-paper"><div class="scroll-roll scroll-roll-top"></div><div class="scroll-body"><button class="scroll-x" onclick="closeInquiryForm()">&times;</button><h2 class="scroll-title">Get In Touch</h2><p class="scroll-sub">Send a message in a bottle</p><div class="iq-field"><label>Name</label><input id="iq-name" type="text" placeholder="Your name" autocomplete="off"/></div><div class="iq-field"><label>Email</label><input id="iq-email" type="email" placeholder="your@email.com" autocomplete="off"/></div><div class="iq-field"><label>Message</label><textarea id="iq-message" rows="4" placeholder="What's on your mind?"></textarea></div><button id="iq-send" onclick="handleInquirySend()">Send</button></div><div class="scroll-roll scroll-roll-bottom"></div></div></div>
+<button id="send-away-btn" onclick="handleSendAway()">Click to send away</button>
+<div id="zoom-fade"  style="position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:45;transition:none;"></div>
+<div id="about-overlay">
+  <button id="about-back">← Back</button>
+  <div class="about-inner">
+    <h1>Eldar Averbuch</h1>
+    <p class="subtitle">Developer &amp; Builder</p>
+
+    <h2>About Me</h2>
+    <p>Hi, I'm Eldar Averbuch, a developer who enjoys building websites and creating digital projects that are both useful and well designed. I like turning ideas into real products on the internet, whether that's a website, an online tool, or a project that helps solve a problem.</p>
+    <p>I became interested in programming because I enjoy understanding how technology works behind the scenes and figuring out how to build things from scratch. Over time, curiosity turned into a passion for developing websites and learning how software systems work.</p>
+    <p>I spend a lot of time improving my skills, experimenting with new technologies, and building projects that challenge me to grow as a developer. I enjoy the process of designing, building, debugging, and refining projects until they work smoothly.</p>
+    <p>My goal is to continue developing websites and software, build meaningful projects, and keep learning new technologies as I grow in the field of development.</p>
+
+    <h2>Quick Facts</h2>
+    <ul>
+      <li>Name: Eldar Averbuch</li>
+      <li>Focus: Website development and software projects</li>
+      <li>Interests: Programming, technology, problem solving, and building things on the internet</li>
+    </ul>
+
+
+  </div>
+</div>
+<div id="pawn-scene"><canvas id="pawnFloatCanvas"></canvas></div>
+<div id="scroll-sentinel"></div>
+<div id="scroll-overlay"></div>
+<div id="click-prompt">Click to begin</div>
+<div id="loader">
+  <div id="loader-bar-wrap"><div id="loader-bar"></div></div>
+  <p id="loader-txt">Loading…</p>
+</div>
+<div id="tagline">ITS TIME FOR A CHANGE</div>
+<div id="err"></div>
+
+<script src="https://cdn.babylonjs.com/babylon.js"></script>
+<script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+<script>
+"use strict";
+
+const $ = id => document.getElementById(id);
+function fatal(msg) { $("err").innerHTML="⚠ "+msg; $("err").style.display="flex"; $("loader").style.display="none"; }
+function setProgress(pct,txt) { $("loader-bar").style.width=pct+"%"; $("loader-txt").textContent=txt; }
+function hideLoader() { const l=$("loader"); l.style.opacity="0"; setTimeout(()=>l.style.display="none",820); }
+
+const lerp  = (a,b,t) => a+(b-a)*t;
+const clamp = (v,lo=0,hi=1) => Math.max(lo,Math.min(hi,v));
+const p01   = (t,d) => clamp(t/d);
+
+const E = {
+  inOut : t => t<0.5?2*t*t:-1+(4-2*t)*t,
+  out2  : t => 1-(1-t)*(1-t),
+  out3  : t => 1-(1-t)**3,
+  out4  : t => 1-(1-t)**4,
+  in2   : t => t*t,
+  in3   : t => t*t*t,
+  // decaying sine for wobble — physical settle feel
+  wobble: (t,freq=14,decay=7) => Math.exp(-decay*t)*Math.sin(freq*t),
+};
+
+window.addEventListener("load", async () => {
+  if (typeof BABYLON==="undefined") { fatal("Babylon.js CDN failed."); return; }
+
+  const canvas = $("renderCanvas");
+  let engine;
+  try {
+    engine = new BABYLON.Engine(canvas,true,{antialias:true,stencil:false,powerPreference:"high-performance"});
+    engine.setHardwareScalingLevel(1.0);
+  } catch(e) { fatal("WebGL failed: "+e.message); return; }
+
+  const scene = new BABYLON.Scene(engine);
+  scene.clearColor   = new BABYLON.Color4(0.038,0.038,0.046,1);
+  scene.ambientColor = new BABYLON.Color3(0.04,0.04,0.05);
+
+  /* ── CAMERA ──────────────────────────────────────────────────────
+     alpha = -π/2  →  camera on -Z, looks toward +Z
+     -X = screen LEFT (pawn), +X = screen RIGHT (queen)  ✓
+     Start: wide side-on. End: tight close-up on pawn (like reference image).
+  ──────────────────────────────────────────────────────────────── */
+  const CAM_ALPHA       = -Math.PI / 2;
+  const CAM_BETA_START  = 1.43;   // low, side-on
+  const CAM_BETA_END    = 1.27;   // slightly higher elevation for close-up
+  const CAM_R_START     = 16.5;
+  const CAM_R_END       = 4.6;                // tight on pawn — fills screen like reference
+  const CAM_TGT_START   = new BABYLON.Vector3(0, 1.0, 0);
+  const CAM_TGT_END     = new BABYLON.Vector3(0, 0.9, 0);
+
+  const cam = new BABYLON.ArcRotateCamera("cam",
+    CAM_ALPHA, CAM_BETA_START, CAM_R_START,
+    CAM_TGT_START.clone(), scene);
+  cam.minZ=0.05; cam.maxZ=120; cam.fov  = 0.6;
+
+  /* ── LIGHTING ────────────────────────────────────────────────── */
+  const hemi = new BABYLON.HemisphericLight("hemi",new BABYLON.Vector3(0,1,0),scene);
+  hemi.intensity=0.18; hemi.diffuse=new BABYLON.Color3(0.72,0.70,0.65);
+  hemi.groundColor=new BABYLON.Color3(0.04,0.04,0.05); hemi.specular=new BABYLON.Color3(0,0,0);
+
+  const key = new BABYLON.SpotLight("key",
+    new BABYLON.Vector3(-3.5,11,-5.5),
+    new BABYLON.Vector3(0.28,-1,0.32).normalize(),
+    0.7,3,scene);
+  key.intensity=3200; key.diffuse=new BABYLON.Color3(1,0.97,0.90); key.specular=new BABYLON.Color3(1,0.98,0.95);
+
+  const fill = new BABYLON.PointLight("fill",new BABYLON.Vector3(7,4,-2),scene);
+  fill.intensity=120; fill.diffuse=new BABYLON.Color3(0.38,0.55,1.0);
+
+  /* ── SHADOWS ─────────────────────────────────────────────────── */
+  const shadows = new BABYLON.ShadowGenerator(1024,key);
+  shadows.useBlurExponentialShadowMap=true; shadows.blurKernel=16;
+  shadows.darkness=0.60; shadows.bias=0.001;
+
+  /* ── POST-PROCESSING ─────────────────────────────────────────── */
+  let pipeline=null;
+  try {
+    pipeline=new BABYLON.DefaultRenderingPipeline("pp",true,scene,[cam]);
+    pipeline.samples=2; pipeline.fxaaEnabled=true;
+    pipeline.bloomEnabled=true; pipeline.bloomThreshold=0.72; pipeline.bloomWeight=0.22;
+    pipeline.bloomKernel=48; pipeline.bloomScale=0.5;
+    pipeline.grainEnabled=true; pipeline.grain.intensity=10; pipeline.grain.animated=true;
+    pipeline.imageProcessingEnabled=true;
+    pipeline.imageProcessing.toneMappingEnabled=true;
+    pipeline.imageProcessing.toneMappingType=BABYLON.ImageProcessingConfiguration.TONEMAPPING_ACES;
+    pipeline.imageProcessing.exposure=1.05; pipeline.imageProcessing.contrast=1.35;
+    pipeline.imageProcessing.vignetteEnabled=true; pipeline.imageProcessing.vignetteWeight=3.8;
+    pipeline.imageProcessing.vignetteCameraFov=0.60;
+    pipeline.imageProcessing.vignetteColor=new BABYLON.Color4(0,0,0,0);
+    pipeline.imageProcessing.vignetteBlendMode=BABYLON.ImageProcessingConfiguration.VIGNETTEMODE_MULTIPLY;
+  } catch(e) { console.warn("Pipeline:",e.message); }
+
+  /* ── MATERIALS ───────────────────────────────────────────────── */
+  const floorMat=new BABYLON.PBRMaterial("floorMat",scene);
+  floorMat.albedoColor=new BABYLON.Color3(0.06,0.06,0.065);
+  floorMat.metallic=0.0; floorMat.roughness=0.30;
+
+  // Colors swapped: pawn = dark, queen = ivory/white
+  const pawnMat=new BABYLON.PBRMaterial("pawnMat",scene);
+  pawnMat.albedoColor=new BABYLON.Color3(0.04,0.04,0.048);
+  pawnMat.metallic=0.72; pawnMat.roughness=0.12; pawnMat.microSurface=0.95;
+
+  const queenMat=new BABYLON.PBRMaterial("queenMat",scene);
+  queenMat.albedoColor=new BABYLON.Color3(0.88,0.85,0.76);
+  queenMat.metallic=0.0; queenMat.roughness=0.32; queenMat.microSurface=0.88;
+
+  const floor=BABYLON.MeshBuilder.CreateGround("floor",{width:40,height:40},scene);
+  floor.material=floorMat; floor.receiveShadows=true;
+
+  /* ── LOAD MODELS ─────────────────────────────────────────────────
+     Bounding boxes from GLB inspection:
+       Pawn:  Y ∈ [-0.730, +0.729]  half-height = 0.730
+       Queen: Y ∈ [-1.002, +0.998]  half-height = 1.002
+     PAWN at -X = LEFT,  QUEEN at +X = RIGHT
+  ──────────────────────────────────────────────────────────────── */
+  const PAWN_SC=0.9, PAWN_HALF=0.73;
+  const QUEEN_SC=1.4, QUEEN_HALF=1.0;
+  const PAWN_Y0  = PAWN_HALF  * PAWN_SC;   // 0.6424
+  const QUEEN_Y0 = QUEEN_HALF * QUEEN_SC;  // 1.4028
+
+  const PAWN_X0  = -3.8;  // LEFT — symmetric with queen
+  const QUEEN_X0 =  3.8;  // RIGHT — same distance from edge as pawn start
+
+  setProgress(10,"Loading pawn…");
+  let pawnRoot, queenRoot;
+
+  try {
+    const r = await BABYLON.SceneLoader.ImportMeshAsync("","pawn.glb","",scene);
+    pawnRoot = r.meshes[0]; pawnRoot.name="pawnRoot";
+    for (const m of r.meshes) {
+      if (m.getTotalVertices()>0) { m.material=pawnMat; m.receiveShadows=true; shadows.addShadowCaster(m,true); }
+    }
+    pawnRoot.scaling.setAll(PAWN_SC);
+    pawnRoot.position.set(PAWN_X0, PAWN_Y0, 0);
+  } catch(e) { fatal("pawn.glb failed: "+e.message); return; }
+
+  setProgress(55,"Loading queen…");
+  try {
+    const r = await BABYLON.SceneLoader.ImportMeshAsync("","queen.glb","",scene);
+    queenRoot = r.meshes[0]; queenRoot.name="queenRoot";
+    for (const m of r.meshes) {
+      if (m.getTotalVertices()>0) { m.material=queenMat; m.receiveShadows=true; shadows.addShadowCaster(m,true); }
+    }
+    queenRoot.scaling.setAll(QUEEN_SC);
+    queenRoot.position.set(QUEEN_X0, QUEEN_Y0, 0);
+  } catch(e) { fatal("queen.glb failed: "+e.message); return; }
+
+  setProgress(90,"Building scene…");
+
+  /* ── QUEEN TOPPLE PIVOT ──────────────────────────────────────────
+     Pivot at queen's base. Z-rotation tips her backward (+X direction).
+  ──────────────────────────────────────────────────────────────── */
+  const qPivot = new BABYLON.TransformNode("qPivot",scene);
+  qPivot.position.set(QUEEN_X0,0,0); // 3.8
+  queenRoot.parent = qPivot;
+  queenRoot.position.set(0,QUEEN_Y0,0);
+
+  /* ── PAWN SWING PIVOT ────────────────────────────────────────────
+     Pivot at pawn's BASE (floor level, same X as pawn).
+     Rotating this pivot on Z swings the whole pawn like a pendulum.
+     Base stays put → top swings = Newton's first law feel.
+     We also translate the pivot to move the pawn across the board.
+  ──────────────────────────────────────────────────────────────── */
+  const pPivot = new BABYLON.TransformNode("pPivot",scene);
+  pPivot.position.set(PAWN_X0, 0, 0);
+  pawnRoot.parent = pPivot;
+  pawnRoot.position.set(0, PAWN_Y0, 0);
+
+  setProgress(100,"Ready");
+
+  /* ══════════════════════════════════════════════════════════════
+     ANIMATION — exact sequence as specified
+     ──────────────────────────────────────────────────────────
+     All rotations are on pPivot.rotation.z (pawn) and qPivot.rotation.z (queen).
+     Sign convention for both:
+       POSITIVE rotation.z = clockwise when viewed from +Z (camera side)
+       NEGATIVE rotation.z = counter-clockwise
+
+     Pawn starts at PAWN_X0=-2.8, resting Y=PAWN_Y0, rotation=0.
+
+     PHASE 1 — LIFT (1.2s)
+       pawnRoot.y: PAWN_Y0 → PAWN_Y0 + LIFT_H
+       pPivot.rotation.z: stays 0 (no tilt during pure lift)
+       pPivot.position.x: stays PAWN_X0 (no horizontal movement)
+
+     PHASE 2 — TILT_CW (0.6s)
+       pawnRoot.y: holds at peak
+       pPivot.rotation.z: 0 → +TILT_CW_ANG (+30° clockwise = base-edge tips right/forward)
+       pPivot.position.x: stays at PAWN_X0
+
+     PHASE 3 — ADVANCE (1.4s)
+       pPivot.position.x: PAWN_X0 → NEAR_QUEEN_X  (moves toward queen, slightly faster)
+       pPivot.rotation.z: holds at +TILT_CW_ANG
+       pawnRoot.y: holds at peak
+
+     PHASE 4 — STRIKE (0.5s)
+       Pawn rotates 70° counter-clockwise (= -70° from current +30° → net -40°)
+       pPivot.rotation.z: +TILT_CW_ANG → +TILT_CW_ANG - STRIKE_CCW_ANG
+       pPivot.position.x: holds at NEAR_QUEEN_X (contact point fixed)
+       pawnRoot.y: comes back down to PAWN_Y0 as it swings through
+
+     PHASE 5 — QUEEN FALL + PAWN RECOIL (simultaneous, 2.5s)
+       Queen (qPivot):
+         One continuous motion — lifts slightly AND launches +X, rotating CW (+Z).
+         qPivot.position.x: QUEEN_X0 → QUEEN_X0 + LAUNCH_SLIDE
+         qPivot.position.y: 0 → QUEEN_LIFT_PEAK → 0  (rises then falls as she travels)
+         qPivot.rotation.z: 0 → QUEEN_FALL_ANG (clockwise rotation as she flies)
+         All three happen together as one fluid arc.
+
+       Pawn (pPivot):
+         Recoils from NEAR_QUEEN_X → 0 (centre)
+         Rotates 40° clockwise: (TILT_CW_ANG - STRIKE_CCW_ANG) → 0
+         (net: from -40° back to 0° = 40° clockwise, returns to upright)
+
+     PHASE 6 — WOBBLE (1.5s)
+       Pawn at centre, decaying oscillation on pPivot.rotation.z, settles to 0.
+
+     PHASE 7 — ZOOM (4.0s)
+       Camera tightens, background lightens, queen fades, text appears.
+  ══════════════════════════════════════════════════════════════ */
+
+  // ── Constants — baked from simulator ──────────────────────────
+  const DEG = Math.PI / 180;
+
+  const TILT_ANG       = -17 * DEG;   // base tips toward queen (+X)
+  const STRIKE_Z       =  50 * DEG;   // base swings toward queen
+  const LIFT_H         =  0.95;
+  const NEAR_X         =  2.10;       // pawn reaches queen surface at full strike
+
+  const QUEEN_FALL_ANG    = -89 * DEG;  // reversed — falls other way
+  const QUEEN_SLIDE       =  0.0;  // no slide — prevents floating
+  const QUEEN_SLIDE_DELAY =  0.3;
+  const JOLT_FRAC         =  0.17;
+  const JOLT_ANG_FRAC     =  0.2;
+
+  const RECOIL_X   = -0.1;
+  const WOBBLE_AMP   = 0;   // wobble removed
+  const WOBBLE_FREQ  = 8;
+  const WOBBLE_DECAY = 4;
+
+  const Ph = {
+    READY:0, WAIT:1, RISE:2, ADVANCE:3, STRIKE:4,
+    ACTION:5, WOBBLE:6, ZOOM:7, REVEAL:8, DONE:9
+  };
+  let phase = Ph.READY, pt = 0, wobbleTime = 0;
+
+  const D = {
+    wait    : 0.8,
+    rise    : 1.4,
+    advance : 1.4,
+    strike  : 0.7,
+    action  : 2.6,
+    queen   : 2.6,
+    wobble  : 1.5,
+    zoom    : 4.1,
+  };
+
+  const BG0=[0.038,0.038,0.046], BG1=[0.88,0.90,0.96];
+  function setBg(r,g,b) {
+    scene.clearColor.set(r,g,b,1);
+    document.body.style.background=`rgb(${Math.round(r*255)},${Math.round(g*255)},${Math.round(b*255)})`;
+  }
+
+  hideLoader();
+
+  canvas.addEventListener("click", () => {
+    if (phase === Ph.READY) {
+      const p = document.getElementById("click-prompt");
+      if (p) { p.style.transition="opacity 0.5s"; p.style.opacity="0"; setTimeout(()=>p.remove(),520); }
+      phase = Ph.WAIT; pt = 0;
+    }
+  });
+
+  engine.runRenderLoop(() => {
+    const dt = Math.min(engine.getDeltaTime(),100)*0.001;
+    pt += dt;
+
+    switch(phase) {
+
+      case Ph.READY: break;
+
+      case Ph.WAIT:
+        if (pt>=D.wait) { pt=0; phase=Ph.RISE; }
+        break;
+
+      case Ph.RISE: {
+        const p = E.inOut(p01(pt, D.rise));
+        pPivot.position.x   = PAWN_X0;
+        pPivot.rotation.z   = lerp(0, TILT_ANG, p);
+        pawnRoot.position.y = lerp(PAWN_Y0, PAWN_Y0 + LIFT_H, p);
+        if (pt>=D.rise) {
+          pPivot.rotation.z=TILT_ANG;
+          pawnRoot.position.y=PAWN_Y0+LIFT_H;
+          pt=0; phase=Ph.ADVANCE;
+        }
+        break;
+      }
+
+      case Ph.ADVANCE: {
+        const p = E.inOut(p01(pt, D.advance));
+        pPivot.position.x   = lerp(PAWN_X0, NEAR_X, p);
+        pPivot.rotation.z   = TILT_ANG;
+        pawnRoot.position.y = PAWN_Y0 + LIFT_H;
+        if (pt>=D.advance) {
+          pPivot.position.x=NEAR_X;
+          pt=0; phase=Ph.STRIKE;
+        }
+        break;
+      }
+
+      case Ph.STRIKE: {
+        // Pawn rotates in place — no drift.
+        // In Babylon left-hand coords: world_x = pPivot.x - h*sin(rotation)
+        // To keep world_x constant: pPivot.x = anchorX + h*sin(rotation)
+        const h       = PAWN_Y0 + LIFT_H;
+        const anchorX = NEAR_X - h * Math.sin(TILT_ANG); // world centre X (constant)
+        const p       = E.inOut(p01(pt, D.strike));
+        const rot     = lerp(TILT_ANG, STRIKE_Z, p);
+
+        pPivot.rotation.z   = rot;
+        pPivot.position.x   = anchorX + h * Math.sin(rot); // correct sign
+        pawnRoot.position.y = PAWN_Y0 + LIFT_H;
+
+        if (pt >= D.strike) {
+          pPivot.rotation.z   = STRIKE_Z;
+          const finalX = anchorX + h * Math.sin(STRIKE_Z);
+          pPivot.position.x   = finalX;
+          pawnRoot.position.y = PAWN_Y0 + LIFT_H;
+          // Store actual end position so ACTION can lerp smoothly from here
+          pPivot._actionStartX = finalX;
+          pt=0; phase=Ph.ACTION;
+        }
+        break;
+      }
+
+      case Ph.ACTION: {
+        const t   = p01(pt, Math.max(D.action, D.queen));
+        const pT  = p01(pt, D.action);
+        const qT  = p01(pt, D.queen);
+        const ep  = E.out3(pT);
+
+        // Queen fall with jolt, slide, and floor lock
+        let qRot;
+        if (qT < JOLT_FRAC) {
+          qRot = E.out3(qT/JOLT_FRAC) * QUEEN_FALL_ANG * JOLT_ANG_FRAC;
+        } else {
+          qRot = lerp(QUEEN_FALL_ANG*JOLT_ANG_FRAC, QUEEN_FALL_ANG, E.out4((qT-JOLT_FRAC)/(1-JOLT_FRAC)));
+        }
+        qPivot.rotation.z = qRot;
+        qPivot.position.y = 0;
+        const slideP = clamp((qT - QUEEN_SLIDE_DELAY) / (1 - QUEEN_SLIDE_DELAY));
+        qPivot.position.x = lerp(QUEEN_X0, QUEEN_X0 + QUEEN_SLIDE, E.out3(slideP));
+
+        // Pawn recoil to RECOIL_X
+        const actionStartX = (pPivot._actionStartX !== undefined) ? pPivot._actionStartX : NEAR_X;
+        pPivot.position.x   = lerp(actionStartX, RECOIL_X, ep);
+        pPivot.rotation.z   = lerp(STRIKE_Z, 0, ep);
+        pawnRoot.position.y = lerp(PAWN_Y0+LIFT_H, PAWN_Y0, ep);
+
+        if (pt>=Math.max(D.action, D.queen)) {
+          qPivot.rotation.z=QUEEN_FALL_ANG;
+          qPivot.position.x=QUEEN_X0+QUEEN_SLIDE;
+          qPivot.position.y=0;
+          pPivot.position.x=RECOIL_X; pPivot.rotation.z=0;
+          pawnRoot.position.y=PAWN_Y0;
+          wobbleTime=0; pt=0; phase=Ph.WOBBLE;
+        }
+        break;
+      }
+
+      case Ph.WOBBLE: {
+        // Wobble removed — snap straight to upright and go to ZOOM
+        pPivot.rotation.z=0;
+        pawnRoot.position.y=PAWN_Y0;
+        pPivot.position.x=RECOIL_X;
+        pt=0; phase=Ph.ZOOM;
+        break;
+      }
+
+      case Ph.ZOOM: {
+        const p  = E.inOut(p01(pt, D.zoom));
+        const ep = E.out3(p);
+        cam.radius = lerp(CAM_R_START, CAM_R_END, ep);
+        cam.beta   = lerp(CAM_BETA_START, CAM_BETA_END, ep);
+        cam.target.set(
+          lerp(CAM_TGT_START.x, CAM_TGT_END.x, ep),
+          lerp(CAM_TGT_START.y, CAM_TGT_END.y, ep),
+          lerp(CAM_TGT_START.z, CAM_TGT_END.z, ep)
+        );
+        setBg(lerp(BG0[0],BG1[0],p),lerp(BG0[1],BG1[1],p),lerp(BG0[2],BG1[2],p));
+        hemi.intensity = lerp(0.18,0.75,p);
+        key.intensity  = lerp(3200,500,p);
+        floorMat.albedoColor.set(lerp(0.06,0.90,p),lerp(0.06,0.90,p),lerp(0.065,0.92,p));
+        floorMat.roughness = lerp(0.30,0.65,p);
+        if (pipeline) {
+          pipeline.imageProcessing.vignetteWeight = lerp(3.8,0.5,p);
+          pipeline.imageProcessing.contrast       = lerp(1.35,1.02,p);
+          pipeline.imageProcessing.exposure       = lerp(1.05,1.22,p);
+          pipeline.grain.intensity                = lerp(10,0,p);
+          pipeline.bloomWeight                    = lerp(0.22,0.04,p);
+        }
+        if (p>0.20) {
+          const qa=clamp(1-(p-0.20)/0.45);
+          queenMat.transparencyMode=BABYLON.Material.MATERIAL_ALPHABLEND;
+          queenMat.alpha=qa;
+          if (qa<=0) qPivot.setEnabled(false);
+        }
+        if (pt>=D.zoom) { pt=0; phase=Ph.REVEAL; }
+        break;
+      }
+
+      case Ph.REVEAL:
+        $("tagline").style.opacity="1";
+        phase=Ph.DONE;
+        // Enable scrolling after text has faded in
+        setTimeout(() => {
+          scrollEnabled = true;
+          document.getElementById('scroll-sentinel').style.height = '6000px';
+          document.body.style.overflow = "scroll";
+          document.body.classList.add("scrollable");
+          window.scrollTo(0, 0);
+        }, 1800);
+        break;
+
+      case Ph.DONE: break;
+    }
+
+    // Floor clamp — always on
+    const Q_MAX = Math.PI / 2 - 0.01;
+    if (qPivot.rotation.z >  Q_MAX) qPivot.rotation.z =  Q_MAX;
+    if (qPivot.rotation.z < -Q_MAX) qPivot.rotation.z = -Q_MAX;
+    qPivot.position.y = 0;
+    if (pawnRoot.position.y < PAWN_Y0) pawnRoot.position.y = PAWN_Y0;
+    if (pPivot.rotation.z !== pPivot.rotation.z) pPivot.rotation.z = 0; // NaN guard
+
+    scene.render();
+  });
+
+  window.addEventListener("resize", () => engine.resize());
+
+  /* ── SCROLL-DRIVEN CAMERA ───────────────────────────────────────
+     The page is made scrollable via a tall #scroll-sentinel.
+     Canvas stays fixed (position:fixed via renderCanvas 100%/100%).
+
+     ZONE 1  (0 → 600px scroll):
+       Fade out: tagline opacity 1→0, background grey→pure white.
+       Camera: no change yet.
+
+     ZONE 2  (600 → 1800px scroll):
+       Camera beta: CAM_BETA_END → π/2 + 0.05 (tilts down, looking from above).
+       Camera radius: CAM_R_END → 2.2 (zooms in tight on base disc).
+       Camera target Y: 0.9 → 0 (focuses on base level).
+       Background: stays pure white.
+       Pawn material: lightens toward white so it stays visible against white bg.
+
+     Total scroll needed: 1800px (not much on a normal screen)
+  ──────────────────────────────────────────────────────────────── */
+
+  const SCROLL_ZONE1_END = 400;   // px — text/bg fade complete
+  const SCROLL_ZONE2_END = 4000;  // px — camera fully overhead
+  const SCROLL_ZONE3_START = 3000; // px — bg starts fading to black
+  const SCROLL_ZONE3_END  = 4000;  // px — fully black
+
+  // Camera state at end of ZOOM phase (start of scroll zone 2)
+  const SCROLL_CAM_BETA_START = CAM_BETA_END;          // 1.27 — side-on close-up
+  const SCROLL_CAM_BETA_END   = Math.PI / 2 + 1.50;    // ~3.07 — straight down
+  const SCROLL_CAM_R_START    = CAM_R_END;              // 4.6
+  const SCROLL_CAM_R_END      = 0.6;                   // tighter on base disc
+  const SCROLL_TGT_Y_START    = 0.9;
+  const SCROLL_TGT_Y_END      = 0.0;                   // centre on base
+
+  // Store BG1 as pure white target
+  const BG_WHITE = [1.0, 1.0, 1.0];
+
+  let scrollActive = false;  // only apply scroll once animation is DONE
+
+  let scrollRafPending = false;
+  function onScroll() {
+    if (phase !== Ph.DONE && phase !== Ph.REVEAL) return;
+    scrollActive = true;
+
+    const sy = window.scrollY;
+
+    // Zone 1: fade text and lighten BG
+    const z1 = clamp(sy / SCROLL_ZONE1_END);
+    const taglineEl = $("tagline");
+    if (taglineEl) {
+      taglineEl.style.transition = "none";  // instant during scroll
+      taglineEl.style.opacity = String(Math.max(0, 1 - z1 * 1.5));  // fades faster
+    }
+
+    // BG goes from BG1 (soft grey-white) to pure white
+    const bgR = lerp(BG1[0], BG_WHITE[0], z1);
+    const bgG = lerp(BG1[1], BG_WHITE[1], z1);
+    const bgB = lerp(BG1[2], BG_WHITE[2], z1);
+    scene.clearColor.set(bgR, bgG, bgB, 1);
+    document.body.style.background = `rgb(${Math.round(bgR*255)},${Math.round(bgG*255)},${Math.round(bgB*255)})`;
+
+    // Also fade floor and lighting toward white world
+    floorMat.albedoColor.set(lerp(0.90, 1.0, z1), lerp(0.90, 1.0, z1), lerp(0.92, 1.0, z1));
+    hemi.intensity = lerp(0.75, 2.0, z1);
+    key.intensity  = lerp(500, 50, z1);
+
+    if (pipeline) {
+      pipeline.imageProcessing.vignetteWeight = lerp(0.5, 0, z1);
+      pipeline.grain.intensity = 0;
+    }
+
+    // Zone 2: camera tilts down from side-on to top-down
+    if (sy > SCROLL_ZONE1_END) {
+      const z2 = clamp((sy - SCROLL_ZONE1_END) / (SCROLL_ZONE2_END - SCROLL_ZONE1_END));
+      const ez2 = z2 < 0.5 ? 2*z2*z2 : -1+(4-2*z2)*z2; // inOut easing
+
+      cam.beta     = lerp(SCROLL_CAM_BETA_START, SCROLL_CAM_BETA_END, ez2);
+      cam.radius   = lerp(SCROLL_CAM_R_START,    SCROLL_CAM_R_END,    ez2);
+      cam.target.y = lerp(SCROLL_TGT_Y_START, SCROLL_TGT_Y_END, ez2);
+      cam.target.x = lerp(cam.target.x, 0, ez2); // re-centre X as we go overhead
+    }
+
+    // Zone 3: pure zoom — radius shrinks until disc fills entire screen = all black
+    if (sy > SCROLL_ZONE3_START) {
+      const z3 = clamp((sy - SCROLL_ZONE3_START) / (SCROLL_ZONE3_END - SCROLL_ZONE3_START));
+      // Keep zooming radius from 1.0 down to 0.01 — camera enters the disc
+      cam.radius = lerp(0.6, 0.01, z3);
+      cam.target.x = 0; cam.target.y = 0; // locked centre
+      // Fade background to black so no white peeks through the edges
+      const bg = lerp(1.0, 0.0, z3);
+      scene.clearColor.set(bg, bg, bg, 1);
+      document.body.style.background = `rgb(${Math.round(bg*255)},${Math.round(bg*255)},${Math.round(bg*255)})`;
+    }
+  }
+
+  let scrollEnabled = false;
+  window.addEventListener("scroll", () => {
+    if (!scrollEnabled) { window.scrollTo(0,0); return; }
+    onScroll();
+  }, { passive: true });
+
+  // Belt-and-suspenders: also reset scroll position every animation frame
+  // so even if the browser doesn't fire scroll events, position stays at 0
+  const _origRenderLoop = engine._renderLoop;
+  setInterval(() => { if (!scrollEnabled) window.scrollTo(0,0); }, 100);
+
+  // Track when zone3 is fully complete to trigger hyperspace
+  let hyperspaceTriggered = false;
+  function checkHyperspaceEntry() {
+    const sy = window.scrollY;
+    if (!hyperspaceTriggered && sy >= SCROLL_ZONE2_END - 200) {
+      hyperspaceTriggered = true;
+      startHyperspace();
+    }
+  }
+  window.addEventListener("scroll", checkHyperspaceEntry, { passive: true });
+
+
+
+
+
+});
+</script>
+<script src="https://cdn.babylonjs.com/babylon.js"></script>
+<script>
+/* ═══════════════════════════════════════════════════════════════
+   HYPERSPACE + KNIGHT SEQUENCE
+   ═══════════════════════════════════════════════════════════════
+   PHASE 1 — STARS (2s fade-in):
+     Dots appear on black canvas, slowly growing in count.
+     Text "HOLD DOWN TO SPEED UP" fades in after 2s.
+
+   PHASE 2 — HOLD DOWN:
+     While held: stars stretch into streaks (radial motion blur).
+     Speed multiplier climbs: 1x → 100x over ~8s hold.
+     Text shows "SPEED: Nx".
+     Streaks get longer + brighter the faster it goes.
+
+   PHASE 3 — MAX SPEED (2s):
+     At 100x, hold for 2s then auto-release.
+
+   PHASE 4 — DROP OUT:
+     Speed slams to 0 almost instantly (0.3s).
+     Streaks shrink back to dots.
+     Text fades out.
+
+   PHASE 5 — KNIGHT:
+     Stars continue slowly.
+     Knight GLB fades in, rotating on all axes in zero-g.
+═══════════════════════════════════════════════════════════════ */
+
+function startHyperspace() {
+  // Hide the main chess canvas so it doesn't show through
+  document.getElementById('renderCanvas').style.display = 'none';
+  const hs = document.getElementById('hyperspace');
+  const cv = document.getElementById('hsCanvas');
+  hs.style.display = 'block';
+
+  const dpr = () => Math.min(window.devicePixelRatio||1, 2);
+  function resize() { cv.width=cv.offsetWidth*dpr(); cv.height=cv.offsetHeight*dpr(); }
+  resize();
+  window.addEventListener('resize', resize);
+
+  const ctx = cv.getContext('2d');
+  const lerp  = (a,b,t) => a+(b-a)*t;
+  const clamp = (v,lo=0,hi=1) => Math.max(lo,Math.min(hi,v));
+
+  const N_STARS = 800;
+  const FOV     = 320;
+  const DEPTH   = 1000;
+
+  function randStar() {
+    return {
+      x: (Math.random()-0.5)*DEPTH*2,
+      y: (Math.random()-0.5)*DEPTH*2,
+      z: Math.random()*DEPTH,
+      pz: 0,
+      bright: 0.6+Math.random()*0.4,
+      hue: 200+Math.random()*40
+    };
+  }
+  const stars = Array.from({length:N_STARS}, randStar);
+  stars.forEach(s=>{ s.pz=s.z; });
+
+  // Speed in units/frame. We scale this exponentially so acceleration FEELS real:
+  // at low speed the change is small, at high speed the change is large.
+  // Visual speed maps to a display multiplier 1.0x → 10.0x with one decimal place.
+
+  const BASE_VEL  = 0.6;   // idle drift — gentle slow float
+  const MAX_VEL   = 55;    // max velocity — feels very fast
+  const HOLD_RAMP = 8;     // seconds to reach max hold
+  const DISPLAY_MAX = 10;  // shown as 10.0x
+
+  let vel        = BASE_VEL;
+  let holdTime   = 0;
+  let holding    = false;
+  let atMax      = false;
+  let maxTimer   = 0;
+  let dropping   = false;
+  let dropT      = 0;
+  let knightDone = false;
+  let opacity    = 0;
+  let textShown  = false;
+  let t0         = performance.now();
+  let tLast      = t0;
+  const speedText = document.getElementById('speed-text');
+
+  function startHold() { if (!atMax&&!dropping&&!knightDone) holding=true; }
+  function endHold()   { holding=false; }
+  document.addEventListener('mousedown',  startHold);
+  document.addEventListener('mouseup',    endHold);
+  document.addEventListener('touchstart', startHold, {passive:true});
+  document.addEventListener('touchend',   endHold);
+
+  function triggerKnight() {
+    knightDone=true; vel=BASE_VEL;
+    speedText.style.opacity='0';
+    setTimeout(launchKnight, 1400);
+  }
+
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt    = Math.min((now-tLast)/1000, 0.05);
+    tLast       = now;
+    const elapsed = (now-t0)/1000;
+
+    opacity = Math.min(1, elapsed/2);
+
+    if (!textShown && elapsed>2 && !knightDone) {
+      textShown=true;
+      speedText.style.opacity='1';
+      speedText.textContent='HOLD DOWN TO SPEED UP';
+    }
+
+    // --- VELOCITY LOGIC ---
+    // We track holdTime (0→HOLD_RAMP).
+    // Velocity uses an exponential curve so it genuinely feels like acceleration:
+    //   vel = BASE_VEL + (MAX_VEL - BASE_VEL) * (holdFrac^2)
+    // This means early hold feels slow, late hold feels like blasting off.
+    // On release, velocity decays back to BASE proportionally — so slowing down
+    // from max feels as dramatic as speeding up.
+
+    if (!dropping && !knightDone) {
+      if (holding) {
+        holdTime = Math.min(holdTime+dt, HOLD_RAMP);
+        const frac = holdTime/HOLD_RAMP;
+        const targetVel = BASE_VEL + (MAX_VEL-BASE_VEL)*frac*frac;
+        vel = lerp(vel, targetVel, dt*4);
+        const disp = (1 + (DISPLAY_MAX-1)*frac*frac).toFixed(1);
+        speedText.textContent = `SPEED: ${disp}x`;
+        speedText.style.opacity='1';
+        if (frac >= 1 && !atMax) { atMax=true; maxTimer=0; }
+      } else {
+        // Decay: holdTime drops proportionally, vel follows the same curve down
+        holdTime = Math.max(0, holdTime - dt*2.5);
+        const frac = holdTime/HOLD_RAMP;
+        const targetVel = BASE_VEL + (MAX_VEL-BASE_VEL)*frac*frac;
+        vel = lerp(vel, targetVel, dt*3.5);
+        const disp = (1 + (DISPLAY_MAX-1)*frac*frac).toFixed(1);
+        if (holdTime > 0.05) {
+          speedText.textContent = `SPEED: ${disp}x`;
+          speedText.style.opacity='1';
+        } else if (textShown) {
+          speedText.textContent='HOLD DOWN TO SPEED UP';
+        }
+        atMax=false;
+      }
+    }
+
+    if (atMax) {
+      maxTimer+=dt; vel=MAX_VEL;
+      speedText.textContent='SPEED: 10.0x';
+      if (maxTimer>=2) { atMax=false; dropping=true; dropT=0; holding=false; }
+    }
+
+    if (dropping) {
+      dropT+=dt;
+      // Sharp drop: vel goes from MAX to BASE over 0.4s using ease-out
+      const p = Math.min(1, dropT/0.4);
+      const ep = 1-(1-p)**3; // ease-out cubic
+      vel = lerp(MAX_VEL, BASE_VEL, ep);
+      holdTime = (1-ep)*HOLD_RAMP;
+      const frac = holdTime/HOLD_RAMP;
+      const disp = (1+(DISPLAY_MAX-1)*frac*frac).toFixed(1);
+      speedText.textContent = `SPEED: ${disp}x`;
+      if (dropT>=0.4) {
+        dropping=false; vel=BASE_VEL; holdTime=0;
+        speedText.style.opacity='0';
+        triggerKnight();
+      }
+    }
+
+    // --- RENDER ---
+    const W=cv.width/dpr(), H=cv.height/dpr();
+    const cx=W/2, cy=H/2;
+    ctx.save(); ctx.scale(dpr(),dpr());
+
+    // Trail persistence: at low speed leave more trail (dots persist),
+    // at high speed clear faster (streaks replace each other cleanly)
+    const spd01 = clamp((vel-BASE_VEL)/(MAX_VEL-BASE_VEL));
+    const trail = lerp(0.18, 0.60, spd01);
+    ctx.fillStyle=`rgba(0,0,0,${trail})`;
+    ctx.fillRect(0,0,W,H);
+
+    for (const s of stars) {
+      s.pz=s.z;
+      s.z-=vel;
+      if (s.z<=1) {
+        s.x=(Math.random()-0.5)*DEPTH*2;
+        s.y=(Math.random()-0.5)*DEPTH*2;
+        s.z=DEPTH; s.pz=DEPTH;
+        s.hue=200+Math.random()*40;
+        s.bright=0.6+Math.random()*0.4;
+      }
+
+      const sx  = cx+(s.x/s.z)*FOV;
+      const sy  = cy+(s.y/s.z)*FOV;
+      const psx = cx+(s.x/s.pz)*FOV;
+      const psy = cy+(s.y/s.pz)*FOV;
+      if (sx<-60||sx>W+60||sy<-60||sy>H+60) continue;
+
+      const depthT = 1-s.z/DEPTH;
+      const size   = lerp(0.3, 3.0, depthT)*s.bright;
+      ctx.globalAlpha = opacity*lerp(0.4, 1.0, depthT);
+
+      if (spd01>0.02) {
+        const len = Math.hypot(sx-psx, sy-psy);
+        if (len>0.4) {
+          const g = ctx.createLinearGradient(psx,psy,sx,sy);
+          g.addColorStop(0,`hsla(${s.hue},60%,80%,0)`);
+          g.addColorStop(1,`hsla(${s.hue},75%,96%,${s.bright})`);
+          ctx.beginPath(); ctx.moveTo(psx,psy); ctx.lineTo(sx,sy);
+          ctx.lineWidth=size*lerp(0.5, 2.8, spd01);
+          ctx.strokeStyle=g; ctx.stroke();
+        }
+      } else {
+        ctx.beginPath();
+        ctx.arc(sx,sy,Math.max(0.3,size*0.5),0,Math.PI*2);
+        ctx.fillStyle=`hsl(${s.hue},60%,92%)`;
+        ctx.fill();
+      }
+    }
+    ctx.globalAlpha=1;
+    ctx.restore();
+  }
+  requestAnimationFrame(animate);
+}
+
+/* ── FLOATING PAWN SCENE (post-hyperspace) ──────────────────── */
+async function launchKnight() {
+  const ks = document.getElementById('pawn-scene');
+  ks.style.display='block';
+  const cv = document.getElementById('pawnFloatCanvas');
+
+  let engine;
+  try {
+    engine=new BABYLON.Engine(cv,true,{antialias:true,powerPreference:'high-performance'});
+    engine.setHardwareScalingLevel(1.0);
+  } catch(e) { return; }
+
+  const scene=new BABYLON.Scene(engine);
+  scene.clearColor=new BABYLON.Color4(0,0,0,0);
+
+  const cam=new BABYLON.ArcRotateCamera('pc',0.5,1.1,10,BABYLON.Vector3.Zero(),scene);
+  cam.minZ=0.01; cam.fov=0.50;
+
+  // Dark dramatic lighting — pawn is black, so rim lighting defines its shape
+  const hemi=new BABYLON.HemisphericLight('ph',new BABYLON.Vector3(0,1,0),scene);
+  hemi.intensity=0.55;
+  hemi.diffuse=new BABYLON.Color3(1.0,0.98,0.92);
+  hemi.groundColor=new BABYLON.Color3(0.05,0.05,0.08);
+  hemi.specular=new BABYLON.Color3(0,0,0);
+
+  const rim1=new BABYLON.PointLight('pr1',new BABYLON.Vector3(-4,4,-2),scene);
+  rim1.intensity=1.8; rim1.diffuse=new BABYLON.Color3(1.0,0.97,0.90);
+
+  const rim2=new BABYLON.PointLight('pr2',new BABYLON.Vector3(3,-2,2),scene);
+  rim2.intensity=0.4; rim2.diffuse=new BABYLON.Color3(0.5,0.6,1.0);
+
+  const TARGET_SCALE=0.60, START_SCALE=0.01;
+  const lerp=(a,b,t)=>a+(b-a)*t;
+
+  const pivot=new BABYLON.TransformNode('pawnPivot',scene);
+  pivot.scaling.setAll(START_SCALE);
+
+  let pawnRoot;
+  try {
+    const r=await BABYLON.SceneLoader.ImportMeshAsync('','pawn.glb','',scene);
+    pawnRoot=r.meshes[0];
+    pawnRoot.scaling.setAll(1);
+    pawnRoot.parent=pivot;
+
+    const mat=new BABYLON.PBRMaterial('floatPawnMat',scene);
+    mat.albedoColor=new BABYLON.Color3(0.82,0.80,0.74);
+    mat.metallic=0.0; mat.roughness=0.45; mat.microSurface=0.80;
+    r.meshes.forEach(m=>{ if(m.getTotalVertices&&m.getTotalVertices()>0) m.material=mat; });
+  } catch(e) { console.warn('Pawn load failed:',e); }
+
+  // Zero-g tumble
+  let rX=0,rY=0,rZ=0;
+  const velX=0.0038,velY=0.0061,velZ=0.0024;
+  let scaleT=0;
+  const SCALE_DUR=2.5;
+
+  // Zoom states: 'idle' | 'zoomout' | 'zoomin' | 'done' | 'zoomback'
+  let zoomState = 'idle';
+  let zoomT = 0;
+  const ZOOM_OUT_DUR = 0.35;  // pull back
+  const ZOOM_IN_DUR  = 1.20;  // fast fly-in
+  const ZOOM_BACK_DUR = 1.40; // zoom back out
+
+  cv.style.cursor='default';
+  cv.addEventListener('click',(e)=>{
+    if(zoomState!=='idle' || scaleT<SCALE_DUR) return;
+    const pick = scene.pick(e.offsetX, e.offsetY);
+    if(pick.hit && pick.pickedMesh) { zoomState='zoomout'; zoomT=0; }
+  });
+  cv.addEventListener('mousemove',(e)=>{
+    if(zoomState!=='idle' || scaleT<SCALE_DUR) return;
+    const pick = scene.pick(e.offsetX, e.offsetY);
+    cv.style.cursor = (pick.hit && pick.pickedMesh) ? 'pointer' : 'default';
+  });
+
+  // Back button — zoom out then hide
+  window._pawnZoomBack = ()=>{
+    zoomState='zoomback'; zoomT=0;
+  };
+
+  let lastT=performance.now();
+
+  const pawnRenderLoop=()=>{
+    const now=performance.now();
+    const dt=Math.min((now-lastT)/1000,0.05);
+    lastT=now;
+
+    // Check for back flag
+    if(window._resetPawnCam){ window._resetPawnCam=false; window._pawnZoomBack(); }
+
+    // Grow from tiny
+    if(scaleT<SCALE_DUR){
+      scaleT+=dt;
+      const p=Math.min(1,scaleT/SCALE_DUR);
+      const ep=1-(1-p)**3;
+      pivot.scaling.setAll(lerp(START_SCALE,TARGET_SCALE,ep));
+    }
+
+    // Rotate always
+    rX+=velX; rY+=velY; rZ+=velZ;
+    pivot.rotation.set(rX,rY,rZ);
+
+    // Zoom state machine
+    if(zoomState==='zoomout'){
+      zoomT+=dt;
+      const p=Math.min(1,zoomT/ZOOM_OUT_DUR);
+      // Smooth ease-in-out pull back
+      const ep=p<0.5?2*p*p:-1+(4-2*p)*p;
+      cam.radius=lerp(10,13,ep);
+      if(p>=1){ zoomState='zoomin'; zoomT=0; }
+    }
+    else if(zoomState==='zoomin'){
+      zoomT+=dt;
+      const p=Math.min(1,zoomT/ZOOM_IN_DUR);
+      // Custom curve: starts very slow, then ACCELERATES hard at the end.
+      // Feels like falling into gravity — distance collapses faster and faster.
+      // r(p) = 13 * (1-p)^3  — exponential collapse, smooth start, violent end.
+      const ep = Math.pow(1-p, 3);        // goes 1→0 with slow start, fast end
+      cam.radius = 13 * ep + 0.015;        // radius: 13→0.015
+
+      // FOV widens slightly as you approach — parallax effect
+      cam.fov = lerp(0.50, 0.80, p*p);
+
+      // Fade to black — starts at 60% of zoom, hits full black at 95%
+      const fadeEl=document.getElementById('zoom-fade');
+      if(fadeEl) fadeEl.style.opacity=Math.min(1,Math.max(0,(p-0.60)/0.35)).toFixed(3);
+
+      if(p>=1){ zoomState='done'; showAboutSection(); }
+    }
+    else if(zoomState==='zoomback'){
+      zoomT+=dt;
+      const p=Math.min(1,zoomT/ZOOM_BACK_DUR);
+      // Smooth out — mirror of zoom in
+      const ep=1-Math.pow(1-p,3);
+      cam.radius=lerp(0.015,10,ep);
+      cam.fov=lerp(0.80,0.50,ep);
+      const fadeEl=document.getElementById('zoom-fade');
+      if(fadeEl) fadeEl.style.opacity=Math.max(0,1-p*2.5).toFixed(3);
+      if(p>=1){ zoomState='idle'; cam.radius=10; cam.fov=0.50; if(fadeEl) fadeEl.style.opacity='0'; }
+    }
+
+    scene.render();
+  };
+
+  window._pawnEngine   = engine;
+  window._pawnRenderFn = pawnRenderLoop;
+  // Expose reset so nav can restore idle state when returning to pawn
+  window._pawnReset = ()=>{
+    zoomState='idle'; zoomT=0;
+    cam.radius=10; cam.fov=0.50;
+    const fadeEl=document.getElementById('zoom-fade');
+    if(fadeEl) fadeEl.style.opacity='0';
+  };
+  engine.runRenderLoop(pawnRenderLoop);
+  window.addEventListener('resize',()=>engine.resize());
+  setTimeout(()=>{ showNav(); }, SCALE_DUR*1000+400);
+}
+
+/* ── ABOUT ME OVERLAY ────────────────────────────────────────── */
+/* ═══════════════════════════════════════════════════════════════
+   SECTION NAVIGATION SYSTEM
+   Sections: 0=pawn(About), 1=brain(Skills)
+   Each section has its own Babylon scene.
+   Arrows cycle between scenes with a cross-fade transition.
+═══════════════════════════════════════════════════════════════ */
+
+const SECTIONS = ['about','skills','portfolio','connect','chess'];
+let currentSection = 0;
+let navLocked = false; // prevent rapid cycling
+
+function showNav() {
+  // Show arrows and dots
+  document.getElementById('arrow-left').style.display='flex';
+  document.getElementById('arrow-right').style.display='flex';
+  const dotsEl = document.getElementById('section-dots');
+  dotsEl.style.display='flex';
+  dotsEl.innerHTML = SECTIONS.map((_,i)=>`<div class="sdot${i===0?' active':''}" data-i="${i}"></div>`).join('');
+  dotsEl.querySelectorAll('.sdot').forEach(d=>{
+    d.addEventListener('click',()=>goToSection(parseInt(d.dataset.i)));
+  });
+  document.getElementById('arrow-left').addEventListener('click',()=>{ window._navDir=-1; goToSection((currentSection-1+SECTIONS.length)%SECTIONS.length); });
+  document.getElementById('arrow-right').addEventListener('click',()=>{ window._navDir=1; goToSection((currentSection+1)%SECTIONS.length); });
+}
+
+function updateDots() {
+  document.querySelectorAll('.sdot').forEach((d,i)=>{
+    d.classList.toggle('active', i===currentSection);
+  });
+}
+
+function goToSection(idx) {
+  if(navLocked || idx===currentSection) return;
+  navLocked=true;
+  // Close any open scroll/form before switching
+  if(window._bottleClose) window._bottleClose();
+
+  const fromIdx = currentSection;
+  const toIdx   = idx;
+  const dir     = toIdx > fromIdx ? 1 : -1; // 1=pan right-to-left, -1=pan left-to-right
+  currentSection = idx;
+  updateDots();
+
+  // Map index to scene element
+  const sceneEls = [
+    document.getElementById('pawn-scene'),
+    document.getElementById('brain-scene'),
+    document.getElementById('af-scene'),
+    document.getElementById('bottle-scene'),
+    document.getElementById('chess-scene'),
+  ];
+
+  // Ensure target scene is loaded and visible
+  sceneEls[toIdx].style.display='block';
+  if(toIdx===1 && !window._brainReady) launchBrainScene();
+  if(toIdx===2) launchAFScene();
+  if(toIdx===3) launchBottleScene();
+  if(toIdx===4) launchChessScene();
+
+  const fromEl = sceneEls[fromIdx];
+  const toEl   = sceneEls[toIdx];
+
+  const DUR = 600; // ms
+  const startTime = performance.now();
+
+  // Position to-scene off to the side
+  toEl.style.transform = `translateX(${dir*100}%)`;
+  toEl.style.transition = 'none';
+
+  requestAnimationFrame(()=>{
+    requestAnimationFrame(()=>{
+      function animPan(now) {
+        const t = Math.min(1,(now-startTime)/DUR);
+        const ep = t<0.5 ? 2*t*t : -1+(4-2*t)*t; // ease-in-out
+        fromEl.style.transform = `translateX(${-dir*ep*100}%)`;
+        toEl.style.transform   = `translateX(${(dir - dir*ep)*100}%)`;
+        if(t<1) requestAnimationFrame(animPan);
+        else {
+          fromEl.style.transform='translateX(-200%)'; // hide off screen
+          toEl.style.transform='translateX(0%)';
+          // Stop from-scene engine to save resources
+          navLocked=false;
+        }
+      }
+      requestAnimationFrame(animPan);
+    });
+  });
+}
+
+function hideCurrentScene() {
+  document.getElementById('pawn-scene').style.transform='translateX(-200%)';
+  document.getElementById('brain-scene').style.transform='translateX(-200%)';
+}
+
+function launchSection(idx) {
+  if(idx===0) launchPawnScene();
+  else if(idx===1) launchBrainScene();
+  else if(idx===2) launchAFScene();
+  else if(idx===3) launchBottleScene();
+  else if(idx===4) launchChessScene();
+}
+
+function showAboutSection() {
+  const overlay = document.getElementById('about-overlay');
+  overlay.style.display='flex';
+  requestAnimationFrame(()=>{ overlay.style.opacity='1'; });
+  // Show nav arrows while overlay is open too
+  showNav();
+  document.getElementById('about-back').addEventListener('click', ()=>{
+    overlay.style.opacity='0';
+    setTimeout(()=>{ overlay.style.display='none'; }, 500);
+    window._resetPawnCam = true;
+  }, { once: true });
+}
+
+function showSkillsSection() {
+  const overlay = document.getElementById('skills-overlay');
+  overlay.style.display='flex';
+  requestAnimationFrame(()=>{ overlay.style.opacity='1'; });
+  document.getElementById('skills-back').addEventListener('click', ()=>{
+    overlay.style.opacity='0';
+    setTimeout(()=>{ overlay.style.display='none'; }, 500);
+    window._resetBrainCam = true;
+  }, { once: true });
+}
+
+/* ── PAWN SCENE (section 0 — About Me) ─────────────────────── */
+function launchPawnScene() {
+  const el = document.getElementById('pawn-scene');
+  el.style.display='block';
+  el.style.transform='translateX(0%)';
+  if(window._pawnReset) window._pawnReset();
+  if(window._pawnEngine && window._pawnRenderFn) {
+    window._pawnEngine.runRenderLoop(window._pawnRenderFn);
+  }
+}
+
+/* ── BRAIN SCENE (section 1 — Skills) ──────────────────────── */
+async function launchBrainScene() {
+  const ks = document.getElementById('brain-scene');
+  ks.style.display='block';
+  ks.style.transform='translateX(0%)';
+  const cv = document.getElementById('brainCanvas');
+
+  if(window._brainEngine) {
+    if(window._brainReset) window._brainReset();
+    window._brainEngine.runRenderLoop(window._brainRenderFn);
+    return;
+  }
+
+  let engine;
+  try {
+    engine = new BABYLON.Engine(cv,true,{antialias:true,powerPreference:'high-performance'});
+    engine.setHardwareScalingLevel(1.0);
+    window._brainEngine = engine;
+    window._brainReady = true;
+  } catch(e) { return; }
+
+  const scene = new BABYLON.Scene(engine);
+  scene.clearColor = new BABYLON.Color4(0,0,0,0);
+
+  const cam = new BABYLON.ArcRotateCamera('bc',0.5,1.1,9,BABYLON.Vector3.Zero(),scene);
+  cam.minZ=0.01; cam.fov=0.50;
+
+  const hemi = new BABYLON.HemisphericLight('bh',new BABYLON.Vector3(0,1,0),scene);
+  hemi.intensity=0.7; hemi.diffuse=new BABYLON.Color3(1.0,0.85,0.85);
+  hemi.groundColor=new BABYLON.Color3(0.1,0.05,0.05); hemi.specular=new BABYLON.Color3(0,0,0);
+
+  const key = new BABYLON.PointLight('bk',new BABYLON.Vector3(-4,4,-3),scene);
+  key.intensity=2.5; key.diffuse=new BABYLON.Color3(1.0,0.7,0.6);
+
+  const rim = new BABYLON.PointLight('br',new BABYLON.Vector3(3,-2,2),scene);
+  rim.intensity=0.8; rim.diffuse=new BABYLON.Color3(0.6,0.4,1.0);
+
+  // Larger scale so brain is big and easily clickable
+  const TARGET_SCALE=0.55, START_SCALE=0.01;
+  const lerpFn=(a,b,t)=>a+(b-a)*t;
+
+  const pivot = new BABYLON.TransformNode('brainPivot',scene);
+  pivot.scaling.setAll(START_SCALE);
+
+  let brainRoot;
+  try {
+    const r = await BABYLON.SceneLoader.ImportMeshAsync('','brain.glb','',scene);
+    brainRoot = r.meshes[0];
+    brainRoot.scaling.setAll(1);
+    brainRoot.parent = pivot;
+    const mat = new BABYLON.PBRMaterial('brainMat',scene);
+    mat.albedoColor = new BABYLON.Color3(0.75,0.45,0.42);
+    mat.metallic=0.0; mat.roughness=0.75; mat.microSurface=0.6;
+    r.meshes.forEach(m=>{ if(m.getTotalVertices&&m.getTotalVertices()>0) m.material=mat; });
+  } catch(e) { console.warn('Brain load failed:',e); }
+
+  // Rotation — direction set by which arrow was clicked
+  // window._navDir: 1 = right arrow (rotate right), -1 = left arrow (rotate left)
+  let rX=0, rY=0, rZ=0;
+  let scaleT=0; const SCALE_DUR=2.0;
+
+  let zoomState='idle', zoomT=0;
+  const ZOOM_OUT_DUR=0.35, ZOOM_IN_DUR=1.20, ZOOM_BACK_DUR=1.00;
+
+  cv.style.cursor='default';
+  cv.addEventListener('click',(e)=>{
+    if(zoomState!=='idle' || scaleT<SCALE_DUR) return;
+    const pick = scene.pick(e.offsetX, e.offsetY);
+    if(pick.hit && pick.pickedMesh) { zoomState='zoomout'; zoomT=0; }
+  });
+  cv.addEventListener('mousemove',(e)=>{
+    if(zoomState!=='idle' || scaleT<SCALE_DUR) return;
+    const pick = scene.pick(e.offsetX, e.offsetY);
+    cv.style.cursor = (pick.hit && pick.pickedMesh) ? 'pointer' : 'default';
+  });
+
+  window._resetBrainCam = false;
+  let lastT=performance.now();
+
+  const renderFn = ()=>{
+    const now=performance.now();
+    const dt=Math.min((now-lastT)/1000,0.05);
+    lastT=now;
+
+    if(window._resetBrainCam){ window._resetBrainCam=false; zoomState='zoomback'; zoomT=0; }
+
+    // Grow in
+    if(scaleT<SCALE_DUR){
+      scaleT+=dt;
+      const p=Math.min(1,scaleT/SCALE_DUR);
+      const ep=1-(1-p)**3;
+      pivot.scaling.setAll(lerpFn(START_SCALE,TARGET_SCALE,ep));
+    }
+
+    // Rotate — direction based on nav direction
+    const dir = (window._navDir||1);
+    rX += 0.0028; rY += 0.0045 * dir; rZ += 0.0018;
+    pivot.rotation.set(rX, rY, rZ);
+
+    if(zoomState==='zoomout'){
+      zoomT+=dt;
+      const p=Math.min(1,zoomT/ZOOM_OUT_DUR);
+      const ep=p<0.5?2*p*p:-1+(4-2*p)*p;
+      cam.radius=lerpFn(7,10,ep);
+      if(p>=1){ zoomState='zoomin'; zoomT=0; }
+    } else if(zoomState==='zoomin'){
+      zoomT+=dt;
+      const p=Math.min(1,zoomT/ZOOM_IN_DUR);
+      cam.radius=10*Math.pow(1-p,3)+0.015;
+      cam.fov=lerpFn(0.55,0.85,p*p);
+      const fadeEl=document.getElementById('zoom-fade');
+      if(fadeEl) fadeEl.style.opacity=Math.min(1,Math.max(0,(p-0.60)/0.35)).toFixed(3);
+      if(p>=1){ zoomState='done'; showSkillsSection(); }
+    } else if(zoomState==='zoomback'){
+      zoomT+=dt;
+      const p=Math.min(1,zoomT/ZOOM_BACK_DUR);
+      const ep=1-(1-p)**3;
+      cam.radius=lerpFn(0.015,7,ep);
+      cam.fov=lerpFn(0.85,0.55,ep);
+      const fadeEl=document.getElementById('zoom-fade');
+      if(fadeEl) fadeEl.style.opacity=Math.max(0,1-p*2.5).toFixed(3);
+      if(p>=1){ zoomState='idle'; cam.radius=7; cam.fov=0.55; if(fadeEl) fadeEl.style.opacity='0'; }
+    }
+
+    scene.render();
+  };
+
+  window._brainRenderFn = renderFn;
+  window._brainReset = ()=>{
+    zoomState='idle'; zoomT=0;
+    cam.radius=7; cam.fov=0.55;
+    const fadeEl=document.getElementById('zoom-fade');
+    if(fadeEl) fadeEl.style.opacity='0';
+  };
+  engine.runRenderLoop(renderFn);
+  window.addEventListener('resize',()=>engine.resize());
+}
+
+function showPortfolioSection() {
+  const overlay = document.getElementById('portfolio-overlay');
+  overlay.style.display='flex';
+  requestAnimationFrame(()=>{ overlay.style.opacity='1'; });
+  document.getElementById('portfolio-back').addEventListener('click', ()=>{
+    overlay.style.opacity='0';
+    setTimeout(()=>{ overlay.style.display='none'; }, 500);
+    window._resetAFCam = true;
+  }, { once: true });
+}
+
+async function launchAFScene() {
+  const ks = document.getElementById('af-scene');
+  ks.style.display='block'; ks.style.transform='translateX(0%)';
+  const cv = document.getElementById('afCanvas');
+  if(window._afEngine) return;
+
+  let engine;
+  try {
+    engine = new BABYLON.Engine(cv,true,{antialias:true,powerPreference:'high-performance'});
+    engine.setHardwareScalingLevel(1.0);
+    window._afEngine = true;
+  } catch(e) { return; }
+
+  const scene = new BABYLON.Scene(engine);
+  scene.clearColor = new BABYLON.Color4(0,0,0,0);
+  const cam = new BABYLON.ArcRotateCamera('afc',0.5,1.2,6,BABYLON.Vector3.Zero(),scene);
+  cam.minZ=0.01; cam.fov=0.55;
+
+  const hemi = new BABYLON.HemisphericLight('afh',new BABYLON.Vector3(0,1,0),scene);
+  hemi.intensity=0.5; hemi.diffuse=new BABYLON.Color3(1.0,0.95,0.80);
+  hemi.groundColor=new BABYLON.Color3(0.1,0.08,0.02); hemi.specular=new BABYLON.Color3(0,0,0);
+  const key = new BABYLON.PointLight('afk',new BABYLON.Vector3(-4,4,-3),scene);
+  key.intensity=2.2; key.diffuse=new BABYLON.Color3(1.0,0.90,0.60);
+  const rim = new BABYLON.PointLight('afr',new BABYLON.Vector3(3,-2,2),scene);
+  rim.intensity=0.7; rim.diffuse=new BABYLON.Color3(0.8,0.7,0.3);
+
+  const TARGET_SCALE=0.75, START_SCALE=0.01;
+  const lerpFn=(a,b,t)=>a+(b-a)*t;
+  const pivot = new BABYLON.TransformNode('afPivot',scene);
+  pivot.scaling.setAll(START_SCALE);
+
+  try {
+    const r = await BABYLON.SceneLoader.ImportMeshAsync('','af.glb','',scene);
+    r.meshes[0].parent=pivot; r.meshes[0].scaling.setAll(1);
+    const mat = new BABYLON.PBRMaterial('afMat',scene);
+    mat.albedoColor=new BABYLON.Color3(0.82,0.80,0.74);
+    mat.metallic=0.0; mat.roughness=0.45; mat.microSurface=0.80;
+    r.meshes.forEach(m=>{ if(m.getTotalVertices&&m.getTotalVertices()>0) m.material=mat; });
+  } catch(e) { console.warn('AF load failed:',e); }
+
+  let rX=0,rY=0,rZ=0, scaleT=0; const SCALE_DUR=2.0;
+  let zoomState='idle', zoomT=0;
+  const ZOOM_OUT_DUR=0.35, ZOOM_IN_DUR=1.20, ZOOM_BACK_DUR=1.00;
+
+  cv.style.cursor='default';
+  cv.addEventListener('click',(e)=>{
+    if(zoomState!=='idle'||scaleT<SCALE_DUR) return;
+    const pick=scene.pick(e.offsetX,e.offsetY);
+    if(pick.hit&&pick.pickedMesh){zoomState='zoomout';zoomT=0;}
+  });
+  cv.addEventListener('mousemove',(e)=>{
+    if(zoomState!=='idle'||scaleT<SCALE_DUR) return;
+    const pick=scene.pick(e.offsetX,e.offsetY);
+    cv.style.cursor=(pick.hit&&pick.pickedMesh)?'pointer':'default';
+  });
+
+  window._resetAFCam=false;
+  let lastT=performance.now();
+
+  engine.runRenderLoop(()=>{
+    const now=performance.now();
+    const dt=Math.min((now-lastT)/1000,0.05); lastT=now;
+    if(window._resetAFCam){window._resetAFCam=false;zoomState='zoomback';zoomT=0;}
+    if(scaleT<SCALE_DUR){
+      scaleT+=dt;
+      const p=Math.min(1,scaleT/SCALE_DUR);
+      pivot.scaling.setAll(lerpFn(START_SCALE,TARGET_SCALE,1-(1-p)**3));
+    }
+    const dir=window._navDir||1;
+    rY+=0.004*dir; rX+=0.0008; rZ+=0.0003;
+    pivot.rotation.set(rX,rY,rZ);
+    if(zoomState==='zoomout'){
+      zoomT+=dt; const p=Math.min(1,zoomT/ZOOM_OUT_DUR);
+      const ep=p<0.5?2*p*p:-1+(4-2*p)*p;
+      cam.radius=lerpFn(6,9,ep);
+      if(p>=1){zoomState='zoomin';zoomT=0;}
+    } else if(zoomState==='zoomin'){
+      zoomT+=dt; const p=Math.min(1,zoomT/ZOOM_IN_DUR);
+      cam.radius=9*Math.pow(1-p,3)+0.015;
+      cam.fov=lerpFn(0.55,0.85,p*p);
+      const fadeEl=document.getElementById('zoom-fade');
+      if(fadeEl) fadeEl.style.opacity=Math.min(1,Math.max(0,(p-0.60)/0.35)).toFixed(3);
+      if(p>=1){zoomState='done';showPortfolioSection();}
+    } else if(zoomState==='zoomback'){
+      zoomT+=dt; const p=Math.min(1,zoomT/ZOOM_BACK_DUR);
+      const ep=1-(1-p)**3;
+      cam.radius=lerpFn(0.015,6,ep);
+      cam.fov=lerpFn(0.85,0.55,ep);
+      const fadeEl=document.getElementById('zoom-fade');
+      if(fadeEl) fadeEl.style.opacity=Math.max(0,1-p*2.5).toFixed(3);
+      if(p>=1){zoomState='idle';cam.radius=6;cam.fov=0.55;if(fadeEl)fadeEl.style.opacity='0';}
+    }
+    scene.render();
+  });
+  window.addEventListener('resize',()=>engine.resize());
+}
+
+/* ══════════════════════════════════════════════════════════════
+   BOTTLE + SCROLL SCENE  (section 3 — Connect)
+
+   States:
+     'floating'  — bottle drifts in space, click to open
+     'opening'   — scroll rises out of bottle (0.8s)
+     'formopen'  — form visible, scroll fully extended
+     'sending'   — iq-send pressed, email sent, form fades
+     'recorking' — scroll descends back into bottle (0.8s)
+     'flyaway'   — bottle flies off screen
+══════════════════════════════════════════════════════════════ */
+
+async function launchBottleScene() {
+  const ks = document.getElementById('bottle-scene');
+  ks.style.display='block'; ks.style.transform='translateX(0%)';
+  const cv = document.getElementById('bottleCanvas');
+
+  // If already launched, just reset UI state
+  if(window._bottleEngine) {
+    // Make sure form/scroll are hidden when revisiting
+    closeInquiryUI();
+    return;
+  }
+
+  let engine;
+  try {
+    engine = new BABYLON.Engine(cv,true,{antialias:true,powerPreference:'high-performance'});
+    engine.setHardwareScalingLevel(1.0);
+    window._bottleEngine=true;
+  } catch(e){return;}
+
+  const scene = new BABYLON.Scene(engine);
+  scene.clearColor = new BABYLON.Color4(0,0,0,0);
+
+  const cam = new BABYLON.ArcRotateCamera('btlc',-0.3,1.25,6,BABYLON.Vector3.Zero(),scene);
+  cam.minZ=0.01; cam.fov=0.52;
+
+  const hemi = new BABYLON.HemisphericLight('bh',new BABYLON.Vector3(0,1,0),scene);
+  hemi.intensity=0.5; hemi.diffuse=new BABYLON.Color3(0.8,0.9,1.0);
+  hemi.groundColor=new BABYLON.Color3(0.05,0.05,0.1); hemi.specular=new BABYLON.Color3(0,0,0);
+  const key = new BABYLON.PointLight('bk',new BABYLON.Vector3(-4,5,-3),scene);
+  key.intensity=2.0; key.diffuse=new BABYLON.Color3(0.9,0.95,1.0);
+  const rim = new BABYLON.PointLight('br',new BABYLON.Vector3(4,-2,3),scene);
+  rim.intensity=0.6; rim.diffuse=new BABYLON.Color3(0.5,0.7,1.0);
+
+  const lerpFn=(a,b,t)=>a+(b-a)*t;
+  const eOut3=t=>1-(1-t)**3;
+  const eInOut=t=>t<0.5?2*t*t:-1+(4-2*t)*t;
+
+  const bottlePivot = new BABYLON.TransformNode('bottlePivot',scene);
+  const TARGET_SCALE=0.75, START_SCALE=0.01;
+  bottlePivot.scaling.setAll(START_SCALE);
+
+  try {
+    const r = await BABYLON.SceneLoader.ImportMeshAsync('','bottle.glb','',scene);
+    r.meshes[0].parent=bottlePivot; r.meshes[0].scaling.setAll(1);
+    const m = new BABYLON.PBRMaterial('bottleMat',scene);
+    m.albedoColor=new BABYLON.Color3(0.4,0.75,0.65);
+    m.metallic=0.0; m.roughness=0.08;
+    m.alpha=0.6; m.transparencyMode=BABYLON.Material.MATERIAL_ALPHABLEND;
+    r.meshes.forEach(mx=>{if(mx.getTotalVertices&&mx.getTotalVertices()>0)mx.material=m;});
+  } catch(e){console.warn('bottle fail',e);}
+
+  // Scroll — parented to bottle, starts INSIDE (y=-0.6, tiny scale)
+  const scrollNode = new BABYLON.TransformNode('scrollNode',scene);
+  scrollNode.parent=bottlePivot;
+  scrollNode.position.set(0,-0.6,0);
+  scrollNode.scaling.setAll(0.001); // invisible inside bottle
+
+  let scrollMeshes=[];
+  try {
+    const r = await BABYLON.SceneLoader.ImportMeshAsync('','scroll.glb','',scene);
+    r.meshes[0].parent=scrollNode; r.meshes[0].scaling.setAll(0.30);
+    r.meshes[0].rotation.z = Math.PI/2; // rotate so scroll stands vertical
+    const m = new BABYLON.PBRMaterial('scrollMat',scene);
+    m.albedoColor=new BABYLON.Color3(0.96,0.93,0.82);
+    m.metallic=0; m.roughness=0.85;
+    r.meshes.forEach(mx=>{if(mx.getTotalVertices&&mx.getTotalVertices()>0){mx.material=m;scrollMeshes.push(mx);}});
+  } catch(e){console.warn('scroll fail',e);}
+
+  let state='growing';
+  let stateT=0, scaleT=0;
+  const SCALE_DUR=2.0;
+  let rX=0,rY=0,rZ=0;
+  let bottleVelY=0;
+
+  // Expose close function so nav can call it
+  window._bottleClose = ()=>{
+    if(state==='formopen'||state==='opening'){
+      state='recorking'; stateT=0;
+      closeInquiryUI();
+    }
+  };
+
+  window._bottleRecork = ()=>{
+    if(state==='formopen'){
+      state='recorking'; stateT=0;
+      closeInquiryUI();
+    }
+  };
+
+  cv.addEventListener('click',(e)=>{
+    if(state!=='floating') return;
+    const pick=scene.pick(e.offsetX,e.offsetY);
+    if(pick.hit&&pick.pickedMesh){ state='opening'; stateT=0; }
+  });
+  cv.addEventListener('mousemove',(e)=>{
+    if(state!=='floating'){cv.style.cursor='default';return;}
+    const pick=scene.pick(e.offsetX,e.offsetY);
+    cv.style.cursor=(pick.hit&&pick.pickedMesh)?'pointer':'default';
+  });
+
+  let lastT=performance.now();
+
+  engine.runRenderLoop(()=>{
+    const now=performance.now();
+    const dt=Math.min((now-lastT)/1000,0.05); lastT=now;
+
+    if(state==='growing'){
+      scaleT+=dt;
+      const p=Math.min(1,scaleT/SCALE_DUR);
+      bottlePivot.scaling.setAll(lerpFn(START_SCALE,TARGET_SCALE,eOut3(p)));
+      if(p>=1) state='floating';
+    }
+
+    const dir=window._navDir||1;
+    if(state!=='flyaway'){
+      rY+=0.003*dir; rX+=0.0005; rZ+=0.0002;
+      bottlePivot.rotation.set(rX,rY,rZ);
+    }
+
+    // Opening: scroll rises from inside bottle to above neck
+    if(state==='opening'){
+      stateT+=dt;
+      const p=Math.min(1,stateT/1.0);
+      // Rise from y=-0.6 to y=1.2 (above bottle neck)
+      scrollNode.position.y=lerpFn(-0.6,1.2,eOut3(p));
+      // Scale from tiny to full as it "unrolls"
+      const sc=lerpFn(0.001,1.0,eOut3(p));
+      scrollNode.scaling.setAll(sc);
+      if(p>=1){
+        state='formopen';
+        const overlay=document.getElementById('inquiry-form-overlay');
+        overlay.style.display='flex';
+        requestAnimationFrame(()=>{overlay.style.opacity='1';});
+      }
+    }
+
+    // Recorking: reverse
+    if(state==='recorking'){
+      stateT+=dt;
+      const p=Math.min(1,stateT/0.8);
+      scrollNode.position.y=lerpFn(1.2,-0.6,eInOut(p));
+      scrollNode.scaling.setAll(lerpFn(1.0,0.001,eInOut(p)));
+      if(p>=1){
+        state='flyaway'; stateT=0; bottleVelY=0;
+        document.getElementById('send-away-btn').style.display='none';
+      }
+    }
+
+    if(state==='flyaway'){
+      stateT+=dt;
+      bottleVelY+=dt*5;
+      bottlePivot.position.y+=bottleVelY*dt;
+      bottlePivot.rotation.z+=0.04;
+      bottlePivot.scaling.setAll(Math.max(0.001,TARGET_SCALE*(1-stateT*0.4)));
+      if(stateT>2.0){
+        bottlePivot.position.y=0;
+        bottlePivot.scaling.setAll(TARGET_SCALE);
+        scrollNode.position.y=-0.6;
+        scrollNode.scaling.setAll(0.001);
+        rX=0;rY=0;rZ=0;
+        state='floating'; stateT=0; bottleVelY=0;
+      }
+    }
+
+    scene.render();
+  });
+  window.addEventListener('resize',()=>engine.resize());
+}
+
+function closeInquiryUI() {
+  const overlay=document.getElementById('inquiry-form-overlay');
+  overlay.style.opacity='0';
+  setTimeout(()=>overlay.style.display='none',500);
+  document.getElementById('send-away-btn').style.display='none';
+}
+
+// ── Form send via EmailJS (free tier) ─────────────────────────
+function closeInquiryForm() {
+  closeInquiryUI();
+  window._bottleClose && window._bottleClose();
+}
+
+function handleInquirySend() {
+  const name    = document.getElementById('iq-name').value.trim();
+  const email   = document.getElementById('iq-email').value.trim();
+  const message = document.getElementById('iq-message').value.trim();
+  if(!name||!email||!message){ alert('Please fill in all fields.'); return; }
+
+  const btn = document.getElementById('iq-send');
+  btn.disabled=true; btn.textContent='Sending…';
+
+  // Use EmailJS — user needs to set up a free account at emailjs.com
+  // and replace SERVICE_ID, TEMPLATE_ID, PUBLIC_KEY below.
+  // Template should map: from_name, from_email, message → sent to eldarowfn@gmail.com
+  if(typeof emailjs !== 'undefined') {
+    emailjs.send('SERVICE_ID','TEMPLATE_ID',{
+      from_name: name,
+      from_email: email,
+      message: message,
+      to_email: 'eldarowfn@gmail.com'
+    }).then(()=>{
+      afterSend();
+    }).catch(()=>{
+      // Even on error, show the send-away experience
+      afterSend();
+    });
+  } else {
+    // EmailJS not loaded — just show the send-away experience
+    afterSend();
+  }
+}
+
+function afterSend() {
+  // Fade out form, show "send away" button
+  const overlay = document.getElementById('inquiry-form-overlay');
+  overlay.style.transition='opacity 0.5s ease';
+  overlay.style.opacity='0';
+  setTimeout(()=>{ overlay.style.display='none'; }, 500);
+  const sendBtn = document.getElementById('send-away-btn');
+  sendBtn.style.display='block';
+  requestAnimationFrame(()=>sendBtn.style.opacity='1');
+}
+
+function handleSendAway() {
+  document.getElementById('send-away-btn').style.display='none';
+  window._bottleRecork && window._bottleRecork();
+}
+
+/* ══════════════════════════════════════════════════════════════
+   CHESS BOARD SCENE + 2D CHESS GAME
+   The 3D board floats in space. Click it → camera snaps top-down
+   → board scales to fill screen → 2D chess game begins.
+══════════════════════════════════════════════════════════════ */
+
+async function launchChessScene() {
+  const ks = document.getElementById('chess-scene');
+  ks.style.display='block'; ks.style.transform='translateX(0%)';
+  const cv = document.getElementById('chessCanvas');
+  if(window._chessEngine) return;
+  window._chessEngine=true;
+
+  let engine;
+  try {
+    engine=new BABYLON.Engine(cv,true,{antialias:true,powerPreference:'high-performance'});
+    engine.setHardwareScalingLevel(1.0);
+  } catch(e){return;}
+
+  const scene=new BABYLON.Scene(engine);
+  scene.clearColor=new BABYLON.Color4(0,0,0,0);
+
+  const cam=new BABYLON.ArcRotateCamera('cc',0,0.9,14,BABYLON.Vector3.Zero(),scene);
+  cam.minZ=0.01; cam.fov=0.55; cam.lowerRadiusLimit=2; cam.upperRadiusLimit=30;
+
+  const hemi=new BABYLON.HemisphericLight('ch',new BABYLON.Vector3(0,1,0),scene);
+  hemi.intensity=0.6; hemi.diffuse=new BABYLON.Color3(1,1,1);
+  hemi.groundColor=new BABYLON.Color3(0.2,0.2,0.2);
+  const key=new BABYLON.PointLight('ck',new BABYLON.Vector3(-5,8,-4),scene);
+  key.intensity=1.8; key.diffuse=new BABYLON.Color3(1,0.97,0.88);
+
+  const lerpFn=(a,b,t)=>a+(b-a)*t;
+  const eOut3=t=>1-(1-t)**3;
+  const eInOut=t=>t<0.5?2*t*t:-1+(4-2*t)*t;
+
+  /* ── Build 3D chessboard ─────────────────────────────────── */
+  const boardPivot=new BABYLON.TransformNode('boardPivot',scene);
+  const BOARD_SIZE=8, SQ=1.0;
+  const lightMat=new BABYLON.PBRMaterial('sqL',scene);
+  lightMat.albedoColor=new BABYLON.Color3(0.92,0.85,0.70);
+  lightMat.metallic=0; lightMat.roughness=0.7;
+  const darkMat=new BABYLON.PBRMaterial('sqD',scene);
+  darkMat.albedoColor=new BABYLON.Color3(0.28,0.18,0.08);
+  darkMat.metallic=0; darkMat.roughness=0.6;
+  const borderMat=new BABYLON.PBRMaterial('border',scene);
+  borderMat.albedoColor=new BABYLON.Color3(0.45,0.28,0.10);
+  borderMat.metallic=0; borderMat.roughness=0.5;
+
+  const squares=[];
+  for(let r=0;r<8;r++){
+    squares[r]=[];
+    for(let c=0;c<8;c++){
+      const sq=BABYLON.MeshBuilder.CreateBox(`sq_${r}_${c}`,{width:SQ,height:0.22,depth:SQ},scene);
+      sq.position.set((c-3.5)*SQ,0,(r-3.5)*SQ);
+      sq.material=(r+c)%2===0?lightMat:darkMat;
+      sq.parent=boardPivot;
+      squares[r][c]=sq;
+    }
+  }
+  // Border frame
+  const frame=BABYLON.MeshBuilder.CreateBox('frame',{width:9.2,height:0.08,depth:9.2},scene);
+  frame.position.set(0,-0.02,0); frame.material=borderMat; frame.parent=boardPivot;
+
+  // Pieces as simple cylinders/spheres for now
+  const pieceMats={
+    w:new BABYLON.PBRMaterial('wPiece',scene),
+    b:new BABYLON.PBRMaterial('bPiece',scene)
+  };
+  pieceMats.w.albedoColor=new BABYLON.Color3(0.92,0.90,0.84);
+  pieceMats.w.metallic=0; pieceMats.w.roughness=0.35;
+  pieceMats.b.albedoColor=new BABYLON.Color3(0.08,0.08,0.10);
+  pieceMats.b.metallic=0.3; pieceMats.b.roughness=0.3;
+
+  const pieceMeshes={};
+
+  function makePiece(type,color,row,col){
+    const mat=pieceMats[color];
+    const x=(col-3.5)*SQ, z=(row-3.5)*SQ, baseY=0.11;
+    const key=`${row},${col}`;
+    const root=new BABYLON.TransformNode(`piece_${color}_${type}_${row}_${col}`,scene);
+    root.parent=boardPivot;
+    root.position.set(x,0,z);
+
+    // All pieces share a base disc
+    const base=BABYLON.MeshBuilder.CreateCylinder('b',{height:0.08,diameter:0.72,tessellation:16},scene);
+    base.material=mat; base.parent=root; base.position.y=baseY+0.04;
+
+    if(type==='P'){
+      // Pawn: small sphere on thin stem
+      const stem=BABYLON.MeshBuilder.CreateCylinder('s',{height:0.28,diameterTop:0.22,diameterBottom:0.32,tessellation:10},scene);
+      stem.material=mat; stem.parent=root; stem.position.y=baseY+0.08+0.14;
+      const head=BABYLON.MeshBuilder.CreateSphere('h',{diameter:0.34,segments:8},scene);
+      head.material=mat; head.parent=root; head.position.y=baseY+0.08+0.28+0.17;
+    } else if(type==='R'){
+      // Rook: wide flat top with notch gap (castle tower)
+      const body=BABYLON.MeshBuilder.CreateCylinder('s',{height:0.42,diameterTop:0.44,diameterBottom:0.44,tessellation:8},scene);
+      body.material=mat; body.parent=root; body.position.y=baseY+0.08+0.21;
+      const top=BABYLON.MeshBuilder.CreateBox('t',{width:0.52,height:0.12,depth:0.52},scene);
+      top.material=mat; top.parent=root; top.position.y=baseY+0.08+0.42+0.06;
+    } else if(type==='N'){
+      // Knight: angular head tilted forward
+      const body=BABYLON.MeshBuilder.CreateCylinder('s',{height:0.35,diameterTop:0.28,diameterBottom:0.38,tessellation:12},scene);
+      body.material=mat; body.parent=root; body.position.y=baseY+0.08+0.175;
+      const head=BABYLON.MeshBuilder.CreateBox('h',{width:0.32,height:0.28,depth:0.20},scene);
+      head.material=mat; head.parent=root;
+      head.position.y=baseY+0.08+0.35+0.14;
+      head.position.z=-0.06; // offset forward
+    } else if(type==='B'){
+      // Bishop: tall narrow with pointed top ball
+      const body=BABYLON.MeshBuilder.CreateCylinder('s',{height:0.48,diameterTop:0.18,diameterBottom:0.36,tessellation:12},scene);
+      body.material=mat; body.parent=root; body.position.y=baseY+0.08+0.24;
+      const tip=BABYLON.MeshBuilder.CreateSphere('t',{diameter:0.20,segments:8},scene);
+      tip.material=mat; tip.parent=root; tip.position.y=baseY+0.08+0.48+0.10;
+    } else if(type==='Q'){
+      // Queen: tall with small crown ball and ring
+      const body=BABYLON.MeshBuilder.CreateCylinder('s',{height:0.52,diameterTop:0.24,diameterBottom:0.38,tessellation:14},scene);
+      body.material=mat; body.parent=root; body.position.y=baseY+0.08+0.26;
+      const ring=BABYLON.MeshBuilder.CreateTorus('r',{diameter:0.38,thickness:0.07,tessellation:16},scene);
+      ring.material=mat; ring.parent=root; ring.position.y=baseY+0.08+0.52+0.04;
+      const ball=BABYLON.MeshBuilder.CreateSphere('b',{diameter:0.22,segments:8},scene);
+      ball.material=mat; ball.parent=root; ball.position.y=baseY+0.08+0.52+0.12+0.11;
+    } else if(type==='K'){
+      // King: tallest, cross on top
+      const body=BABYLON.MeshBuilder.CreateCylinder('s',{height:0.60,diameterTop:0.26,diameterBottom:0.40,tessellation:14},scene);
+      body.material=mat; body.parent=root; body.position.y=baseY+0.08+0.30;
+      const crossV=BABYLON.MeshBuilder.CreateBox('cv',{width:0.10,height:0.28,depth:0.10},scene);
+      crossV.material=mat; crossV.parent=root; crossV.position.y=baseY+0.08+0.60+0.14;
+      const crossH=BABYLON.MeshBuilder.CreateBox('ch',{width:0.26,height:0.10,depth:0.10},scene);
+      crossH.material=mat; crossH.parent=root; crossH.position.y=baseY+0.08+0.60+0.20;
+    }
+
+    // Store root as the piece representative
+    // For picking we need the child meshes to resolve to this key
+    root._pieceKey=key;
+    pieceMeshes[key]=root;
+    return root;
+  }
+
+  // Board state and piece setup
+  let boardState=null, selectedSq=null, gameMode='floating';
+  let zoomT=0, zoomState='idle';
+  const ZOOM_DUR=1.2;
+  let rX=0,rY=0,rZ=0, scaleT=0; const SCALE_DUR=2.0;
+  const TARGET_SCALE=0.72, START_SCALE=0.01;
+  boardPivot.scaling.setAll(START_SCALE);
+
+  function initBoard(){
+    // Clear existing piece meshes
+    Object.values(pieceMeshes).forEach(root=>{
+      if(root.getChildMeshes) root.getChildMeshes().forEach(m=>m.dispose());
+      root.dispose();
+    });
+    for(const k in pieceMeshes) delete pieceMeshes[k];
+
+    const backRow=['R','N','B','Q','K','B','N','R'];
+    // Black pieces (rows 6-7 in display, top of board)
+    for(let c=0;c<8;c++){
+      makePiece(backRow[c],'b',7,c);
+      makePiece('P','b',6,c);
+    }
+    // White pieces (rows 0-1, bottom of board)
+    for(let c=0;c<8;c++){
+      makePiece('P','w',1,c);
+      makePiece(backRow[c],'w',0,c);
+    }
+
+    boardState={
+      board: [
+        ['wR','wN','wB','wQ','wK','wB','wN','wR'],
+        ['wP','wP','wP','wP','wP','wP','wP','wP'],
+        [null,null,null,null,null,null,null,null],
+        [null,null,null,null,null,null,null,null],
+        [null,null,null,null,null,null,null,null],
+        [null,null,null,null,null,null,null,null],
+        ['bP','bP','bP','bP','bP','bP','bP','bP'],
+        ['bR','bN','bB','bQ','bK','bB','bN','bR'],
+      ],
+      turn:'w',
+      selected:null,
+      gameOver:false
+    };
+    selectedSq=null;
+    updateHighlights();
+    setStatus("Your turn — White");
+  }
+
+  // Highlight materials
+  const hlMat=new BABYLON.PBRMaterial('hl',scene);
+  hlMat.albedoColor=new BABYLON.Color3(0.2,0.7,0.3);
+  hlMat.metallic=0; hlMat.roughness=0.5; hlMat.alpha=0.6;
+  hlMat.transparencyMode=BABYLON.Material.MATERIAL_ALPHABLEND;
+  const selMat=new BABYLON.PBRMaterial('sel',scene);
+  selMat.albedoColor=new BABYLON.Color3(0.9,0.8,0.1);
+  selMat.metallic=0; selMat.roughness=0.5;
+
+  function updateHighlights(){
+    for(let r=0;r<8;r++) for(let c=0;c<8;c++){
+      squares[r][c].material=(r+c)%2===0?lightMat:darkMat;
+    }
+    if(selectedSq){
+      const [sr,sc]=selectedSq;
+      squares[sr][sc].material=selMat;
+      const moves=getLegalMoves(boardState,sr,sc);
+      moves.forEach(([mr,mc])=>{ squares[mr][mc].material=hlMat; });
+    }
+  }
+
+  function setStatus(txt){
+    const el=document.getElementById('chess-status');
+    if(el) el.textContent=txt;
+  }
+
+  /* ── Simple chess logic ──────────────────────────────────── */
+  function getLegalMoves(state,r,c){
+    const piece=state.board[r][c];
+    if(!piece) return [];
+    const color=piece[0], type=piece[1];
+    const moves=[];
+    const inBounds=(rr,cc)=>rr>=0&&rr<8&&cc>=0&&cc<8;
+    const enemy=(rr,cc)=>state.board[rr][cc]&&state.board[rr][cc][0]!==color;
+    const empty=(rr,cc)=>!state.board[rr][cc];
+    const slide=(dr,dc)=>{
+      let rr=r+dr,cc=c+dc;
+      while(inBounds(rr,cc)){
+        if(empty(rr,cc)) moves.push([rr,cc]);
+        else{ if(enemy(rr,cc)) moves.push([rr,cc]); break; }
+        rr+=dr; cc+=dc;
+      }
+    };
+    if(type==='P'){
+      const dir=color==='w'?1:-1;
+      if(inBounds(r+dir,c)&&empty(r+dir,c)){
+        moves.push([r+dir,c]);
+        const startRow=color==='w'?1:6;
+        if(r===startRow&&empty(r+dir*2,c)) moves.push([r+dir*2,c]);
+      }
+      [-1,1].forEach(dc=>{ if(inBounds(r+dir,c+dc)&&enemy(r+dir,c+dc)) moves.push([r+dir,c+dc]); });
+    } else if(type==='R'){
+      [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dr,dc])=>slide(dr,dc));
+    } else if(type==='B'){
+      [[1,1],[1,-1],[-1,1],[-1,-1]].forEach(([dr,dc])=>slide(dr,dc));
+    } else if(type==='Q'){
+      [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]].forEach(([dr,dc])=>slide(dr,dc));
+    } else if(type==='N'){
+      [[2,1],[2,-1],[-2,1],[-2,-1],[1,2],[1,-2],[-1,2],[-1,-2]].forEach(([dr,dc])=>{
+        const rr=r+dr,cc=c+dc;
+        if(inBounds(rr,cc)&&(empty(rr,cc)||enemy(rr,cc))) moves.push([rr,cc]);
+      });
+    } else if(type==='K'){
+      [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]].forEach(([dr,dc])=>{
+        const rr=r+dr,cc=c+dc;
+        if(inBounds(rr,cc)&&(empty(rr,cc)||enemy(rr,cc))) moves.push([rr,cc]);
+      });
+    }
+    return moves;
+  }
+
+  // Pure state update — NO 3D mesh changes
+  function applyMove(state,fr,fc,tr,tc){
+    const newBoard=state.board.map(row=>[...row]);
+    const piece=newBoard[fr][fc];
+    newBoard[tr][tc]=piece; newBoard[fr][fc]=null;
+    if(piece==='wP'&&tr===7) newBoard[tr][tc]='wQ';
+    if(piece==='bP'&&tr===0) newBoard[tr][tc]='bQ';
+    return {board:newBoard,turn:state.turn==='w'?'b':'w',selected:null,gameOver:false};
+  }
+
+  // Visual 3D mesh update — called only for real moves, not AI simulation
+  function moveMesh3D(fr,fc,tr,tc){
+    const capKey=`${tr},${tc}`;
+    if(pieceMeshes[capKey]){
+      pieceMeshes[capKey].getChildMeshes().forEach(m=>m.dispose());
+      pieceMeshes[capKey].dispose();
+      delete pieceMeshes[capKey];
+    }
+    const moveKey=`${fr},${fc}`;
+    if(pieceMeshes[moveKey]){
+      pieceMeshes[moveKey].position.set((tc-3.5)*SQ, 0, (tr-3.5)*SQ);
+      pieceMeshes[`${tr},${tc}`]=pieceMeshes[moveKey];
+      delete pieceMeshes[moveKey];
+    }
+  }
+
+  function getAllMoves(state,color){
+    const all=[];
+    for(let r=0;r<8;r++) for(let c=0;c<8;c++){
+      if(state.board[r][c]&&state.board[r][c][0]===color){
+        getLegalMoves(state,r,c).forEach(([tr,tc])=>all.push({fr:r,fc:c,tr,tc}));
+      }
+    }
+    return all;
+  }
+
+  function evalBoard(state){
+    const vals={P:1,N:3,B:3,R:5,Q:9,K:100};
+    let score=0;
+    for(let r=0;r<8;r++) for(let c=0;c<8;c++){
+      const p=state.board[r][c];
+      if(p){ const v=vals[p[1]]||0; score+=p[0]==='w'?-v:v; }
+    }
+    return score;
+  }
+
+  function aiMove(){
+    const moves=getAllMoves(boardState,'b');
+    if(!moves.length){ setStatus('Game over — you win!'); boardState.gameOver=true; return; }
+    // Minimax depth 2
+    let best=null, bestScore=-Infinity;
+    moves.forEach(m=>{
+      const s1=applyMove(boardState,m.fr,m.fc,m.tr,m.tc);
+      const wMoves=getAllMoves(s1,'w');
+      let worstForAI=Infinity;
+      if(wMoves.length){
+        wMoves.forEach(m2=>{
+          const s2=applyMove(s1,m2.fr,m2.fc,m2.tr,m2.tc);
+          worstForAI=Math.min(worstForAI,evalBoard(s2));
+        });
+      } else worstForAI=evalBoard(s1);
+      const sc=worstForAI; // maximise from black's perspective (higher = better for black)
+      if(sc>bestScore){ bestScore=sc; best=m; }
+    });
+    if(best){
+      moveMesh3D(best.fr,best.fc,best.tr,best.tc);
+      boardState=applyMove(boardState,best.fr,best.fc,best.tr,best.tc);
+      updateHighlights();
+      if(!getAllMoves(boardState,'w').length){ setStatus('Checkmate — Black wins!'); boardState.gameOver=true; return; }
+      setStatus('Your turn — White');
+    }
+  }
+
+  /* ── Click handling ──────────────────────────────────────── */
+  cv.addEventListener('click',(e)=>{
+    if(gameMode==='floating' && zoomState==='idle' && scaleT>=SCALE_DUR){
+      const pick=scene.pick(e.offsetX,e.offsetY);
+      if(pick.hit&&pick.pickedMesh){ zoomState='zoomin'; zoomT=0; }
+    } else if(gameMode==='playing' && !boardState.gameOver){
+      const pick=scene.pick(e.offsetX,e.offsetY);
+      if(!pick.hit||!pick.pickedMesh) return;
+      let mesh=pick.pickedMesh;
+      // Check if it's a square directly
+      let sqMatch=mesh.name.match(/^sq_(\d+)_(\d+)$/);
+      // If not, check parent chain (piece child mesh clicked)
+      if(!sqMatch && mesh.parent){
+        // Find which square this piece occupies by checking pieceMeshes
+        for(const [key,root] of Object.entries(pieceMeshes)){
+          const kids=root.getChildMeshes?root.getChildMeshes():[];
+          if(kids.includes(mesh)||root===mesh){
+            const [kr,kc]=key.split(',').map(Number);
+            // Simulate a square click at that position
+            sqMatch=[null,String(kr),String(kc)];
+            break;
+          }
+        }
+      }
+      if(!sqMatch) return;
+      const [,rr,cc]=[...sqMatch].map(Number);
+      if(selectedSq){
+        const [sr,sc]=selectedSq;
+        const moves=getLegalMoves(boardState,sr,sc);
+        const valid=moves.some(([mr,mc])=>mr===rr&&mc===cc);
+        if(valid){
+          moveMesh3D(sr,sc,rr,cc);
+          boardState=applyMove(boardState,sr,sc,rr,cc);
+          selectedSq=null; updateHighlights();
+          setStatus('AI thinking…');
+          setTimeout(()=>{ aiMove(); updateHighlights(); },300);
+        } else if(boardState.board[rr][cc]&&boardState.board[rr][cc][0]==='w'){
+          selectedSq=[rr,cc]; updateHighlights();
+        } else { selectedSq=null; updateHighlights(); }
+      } else {
+        if(boardState.board[rr][cc]&&boardState.board[rr][cc][0]==='w'){
+          selectedSq=[rr,cc]; updateHighlights();
+        }
+      }
+    }
+  });
+  cv.addEventListener('mousemove',(e)=>{
+    if(gameMode==='floating'&&zoomState==='idle'&&scaleT>=SCALE_DUR){
+      const pick=scene.pick(e.offsetX,e.offsetY);
+      cv.style.cursor=(pick.hit&&pick.pickedMesh)?'pointer':'default';
+    }
+  });
+
+  window.chessClose=()=>{
+    zoomState='zoomout'; zoomT=0; gameMode='floating';
+    document.getElementById('chess-ui').style.display='none';
+  };
+  window.chessNewGame=()=>{ initBoard(); setStatus('Your turn — White'); };
+
+  let lastT=performance.now();
+  engine.runRenderLoop(()=>{
+    const now=performance.now();
+    const dt=Math.min((now-lastT)/1000,0.05); lastT=now;
+
+    if(scaleT<SCALE_DUR){
+      scaleT+=dt;
+      boardPivot.scaling.setAll(lerpFn(START_SCALE,TARGET_SCALE,eOut3(Math.min(1,scaleT/SCALE_DUR))));
+    }
+
+    if(gameMode==='floating'){
+      rX+=0.0012; rY+=0.0025*(window._navDir||1); rZ+=0.0008;
+      boardPivot.rotation.set(rX,rY,rZ);
+    }
+
+    if(zoomState==='zoomin'){
+      zoomT+=dt;
+      const p=Math.min(1,zoomT/ZOOM_DUR);
+      const ep=eInOut(p);
+      // Keep board rotation — pieces sit on it naturally
+      // Just move camera: straight above (beta=PI/2+small), radius tight, target=0
+      cam.beta   = lerpFn(cam.beta,   0.08, ep);
+      cam.radius = lerpFn(cam.radius, 13, ep);
+      cam.alpha  = lerpFn(cam.alpha,  -Math.PI/2, ep*0.15);
+      cam.target.set(
+        lerpFn(cam.target.x, 0, ep*0.25),
+        lerpFn(cam.target.y, 0, ep*0.25),
+        lerpFn(cam.target.z, 0, ep*0.25)
+      );
+      // Tilt board to face camera (rotate from current tumble to flat/horizontal)
+      boardPivot.rotation.x = lerpFn(rX, 0, ep);
+      boardPivot.rotation.y = lerpFn(rY, 0, ep);
+      boardPivot.rotation.z = lerpFn(rZ, 0, ep);
+      boardPivot.position.set(
+        lerpFn(boardPivot.position.x, 0, ep*0.3),
+        lerpFn(boardPivot.position.y, 0, ep*0.3),
+        lerpFn(boardPivot.position.z, 0, ep*0.3)
+      );
+      boardPivot.scaling.setAll(lerpFn(TARGET_SCALE, 0.70, ep));
+      if(p>=1){
+        zoomState='playing'; gameMode='playing';
+        boardPivot.rotation.set(0,0,0);
+        boardPivot.scaling.setAll(0.70);
+        boardPivot.position.set(0,0,0);
+        cam.beta=0.08; cam.radius=13;
+        cam.alpha=-Math.PI/2;
+        cam.target.set(0,0,0);
+        initBoard();
+        document.getElementById('chess-ui').style.display='flex';
+      }
+    }
+
+    if(zoomState==='zoomout'){
+      zoomT+=dt;
+      const p=Math.min(1,zoomT/0.9);
+      const ep=eInOut(p);
+      boardPivot.scaling.setAll(lerpFn(0.70, TARGET_SCALE, ep));
+      boardPivot.rotation.x=lerpFn(0, rX, ep);
+      boardPivot.rotation.y=lerpFn(0, rY, ep);
+      boardPivot.rotation.z=lerpFn(0, rZ, ep);
+      cam.beta=lerpFn(0.08, 0.9, ep);
+      cam.radius=lerpFn(13, 14, ep);
+      if(p>=1){ zoomState='idle'; gameMode='floating'; }
+    }
+
+    scene.render();
+  });
+  window.addEventListener('resize',()=>engine.resize());
+}
+</script>
+<div id="skills-overlay">
+  <button id="skills-back" style="position:fixed;top:2rem;left:2rem;z-index:60;background:transparent;border:0.5px solid rgba(255,255,255,0.2);color:rgba(255,255,255,0.5);padding:8px 20px;font-family:'Cormorant Garamond',Georgia,serif;font-variant:small-caps;letter-spacing:0.2em;font-size:0.85rem;cursor:pointer;border-radius:4px;transition:all 0.2s;">← Back</button>
+  <div class="about-inner">
+    <h1>Things I Am Good At</h1>
+    <p class="subtitle">Skills &amp; Strengths</p>
+
+    <h2>Website Development</h2>
+    <ul>
+      <li>Building modern business websites</li>
+      <li>Creating responsive websites that work on all devices</li>
+      <li>Designing clean layouts and page structures</li>
+      <li>Developing fast and optimized websites</li>
+    </ul>
+
+    <h2>Programming</h2>
+    <ul>
+      <li>Writing organized and maintainable code</li>
+      <li>Debugging and solving technical issues</li>
+      <li>Building web-based applications</li>
+      <li>Learning and adapting to new technologies</li>
+    </ul>
+
+    <h2>Technical Skills</h2>
+    <ul>
+      <li>Web development</li>
+      <li>Website structure and design</li>
+      <li>Application logic</li>
+      <li>Development tools and workflows</li>
+    </ul>
+
+    <h2>Strengths</h2>
+    <ul>
+      <li>Problem solving</li>
+      <li>Logical thinking</li>
+      <li>Attention to detail</li>
+      <li>Continuous learning</li>
+      <li>Turning ideas into working websites</li>
+    </ul>
+  </div>
+</div>
+<div id="portfolio-overlay">
+  <button id="portfolio-back" style="position:fixed;top:2rem;left:2rem;z-index:70;background:transparent;border:0.5px solid rgba(255,255,255,0.2);color:rgba(255,255,255,0.5);padding:8px 20px;font-family:'Cormorant Garamond',Georgia,serif;font-variant:small-caps;letter-spacing:0.2em;font-size:0.85rem;cursor:pointer;border-radius:4px;">← Back</button>
+  <div class="about-inner">
+    <h1>Portfolio</h1>
+    <p class="subtitle">Projects &amp; Work</p>
+    <h2>Featured — Averbuch Foundation</h2>
+    <p>A website development agency I founded and lead as CEO. The agency builds professional, functional websites for businesses.</p>
+    <h2>My Role</h2>
+    <p>Founder &amp; CEO — I manage projects, lead the team, and design and develop websites for clients.</p>
+    <h2>What I Built</h2>
+    <ul>
+      <li>The Averbuch Foundation website</li>
+      <li>Agency structure for client projects</li>
+      <li>Service pages for businesses</li>
+      <li>Clean, professional design and layout</li>
+    </ul>
+    <h2>Features</h2>
+    <ul>
+      <li>Professional agency website</li>
+      <li>Service and portfolio pages for client businesses</li>
+      <li>Responsive and mobile-friendly design</li>
+      <li>Scalable structure for future projects</li>
+    </ul>
+    <h2>Status</h2>
+    <p>Active and continuously evolving as the agency grows.</p>
+
+    <h2>Visit</h2>
+    <p><a href="https://averbuch-foundation.vercel.app" target="_blank" rel="noopener" style="color:rgba(255,255,255,0.75);letter-spacing:0.08em;border-bottom:0.5px solid rgba(255,255,255,0.3);text-decoration:none;transition:color 0.2s;" onmouseover="this.style.color='#fff'" onmouseout="this.style.color='rgba(255,255,255,0.75)'">averbuch-foundation.vercel.app ↗</a></p>
+
+    <div style="margin-top:2rem;text-align:center;">
+      <a href="https://averbuch-foundation.vercel.app" target="_blank" rel="noopener"
+         style="display:inline-block;padding:12px 36px;border:0.5px solid rgba(255,255,255,0.35);
+                color:rgba(255,255,255,0.75);font-family:'Cormorant Garamond',Georgia,serif;
+                font-variant:small-caps;letter-spacing:0.35em;font-size:1rem;border-radius:4px;
+                text-decoration:none;transition:all 0.2s;"
+         onmouseover="this.style.color='#fff';this.style.borderColor='rgba(255,255,255,0.8)'"
+         onmouseout="this.style.color='rgba(255,255,255,0.75)';this.style.borderColor='rgba(255,255,255,0.35)'">
+        Visit Averbuch Foundation ↗
+      </a>
+    </div>
+  </div>
+</div>
+</body>
+</html>
